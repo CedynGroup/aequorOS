@@ -1,0 +1,52 @@
+# =============================================================================
+# aequorOS marketing site (frontend/) — production deploy wrapper (Coolify).
+#
+# Why compose instead of Nixpacks: Nixpacks with base directory /frontend saw
+# no lockfile, so npm re-resolved every range on each deploy, and its Node 22
+# predates require(esm). The image builds from the REPO ROOT with the frozen
+# pnpm lockfile on Node 24 (see frontend/Dockerfile).
+#
+# COOLIFY SETTINGS for the marketing-site app:
+#   • Build Pack:              Docker Compose
+#   • Base Directory:          /                     (repo root)
+#   • Docker Compose Location: /docker-compose.marketing.yml
+#   • Domain:                  https://aequoros.com → service `marketing`
+#                              (container port 3000, plain HTTP inside the
+#                              proxy network, as with the previous Nixpacks app)
+#   • Env vars: NEXT_PUBLIC_* and CLOUDFLARE_ANALYTICS_TOKEN are BUILD-time
+#     (prerendered into the pages) and MUST stay interpolated — build args
+#     cannot come from env_file. Runtime vars (RESEND_API_KEY,
+#     RESEND_FROM_EMAIL, RESEND_TO_EMAIL) load via env_file: .env, the file
+#     Coolify writes from its UI. Never put message text in guards: Coolify
+#     stores guard text as seeded variable VALUES.
+# =============================================================================
+
+services:
+  marketing:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        NEXT_PUBLIC_DASHBOARD_URL: ${NEXT_PUBLIC_DASHBOARD_URL:?}
+        NEXT_PUBLIC_CONSOLE_URL: ${NEXT_PUBLIC_CONSOLE_URL:?}
+        NEXT_PUBLIC_LOGIN_URL: ${NEXT_PUBLIC_LOGIN_URL:-}
+        NEXT_PUBLIC_INVESTOR_PITCH_DECK_URL: ${NEXT_PUBLIC_INVESTOR_PITCH_DECK_URL:-}
+        NEXT_PUBLIC_INVESTOR_FINANCIAL_MODEL_URL: ${NEXT_PUBLIC_INVESTOR_FINANCIAL_MODEL_URL:-}
+        CLOUDFLARE_ANALYTICS_TOKEN: ${CLOUDFLARE_ANALYTICS_TOKEN:-}
+    restart: unless-stopped
+    expose:
+      - "3000"
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: "production"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'node -e "fetch(''http://127.0.0.1:3000/robots.txt'').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"',
+        ]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 15s
