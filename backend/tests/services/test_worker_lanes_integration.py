@@ -134,6 +134,26 @@ def test_healthcheck_filters_to_this_workers_own_heartbeat(db_session: Session) 
         )
 
 
+def test_an_unpinned_worker_reads_the_fleets_latest_heartbeat(db_session: Session) -> None:
+    """A local worker without ``WORKER_ID`` answers on any worker's heartbeat."""
+    from app.db import worker_probe  # noqa: PLC0415
+    from app.models import WorkerHeartbeat  # noqa: PLC0415
+
+    earlier = datetime(2026, 11, 24, 12, 0, tzinfo=UTC)
+    later = earlier + timedelta(minutes=5)
+    db_session.add_all(
+        [
+            WorkerHeartbeat(worker_id="probe-a", started_at=earlier, last_seen_at=earlier),
+            WorkerHeartbeat(worker_id="probe-b", started_at=earlier, last_seen_at=later),
+        ]
+    )
+    db_session.commit()
+
+    fleet = worker_probe.latest_heartbeat(db_session.connection(), None)
+    assert fleet is not None
+    assert fleet.replace(tzinfo=fleet.tzinfo or UTC) == later  # SQLite keeps no zone
+
+
 def test_an_ai_job_gets_exactly_one_crash_rerun(db_session: Session) -> None:
     """``AI_JOB_MAX_ATTEMPTS`` = 1 bounds the at-least-once exposure.
 
