@@ -425,9 +425,12 @@ def test_a_governed_minimum_missing_from_the_console_refuses_at_calculation_time
 
 
 def test_a_console_change_effective_after_the_as_of_is_not_applied(
-    db_session: Session, storage: InMemoryStorageClient
+    db_session: Session, storage: InMemoryStorageClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     materialize_canonical_test_book(db_session)
+    # The console refuses a past effective date, so the action is taken on
+    # CONSOLE_DAY: the change is forward-dated then and still after the as-of.
+    monkeypatch.setattr(console, "date", _ConsoleDay)
     _console_change(db_session, "cet1_min", "9.5", date(2026, 12, 1))
 
     _run_forecast(db_session)
