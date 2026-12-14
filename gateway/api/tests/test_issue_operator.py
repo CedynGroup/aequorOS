@@ -5,7 +5,8 @@ What is being protected: outside ``local``/``test`` no development operator exis
 the AequorOS platform cannot enrol a single bank until an operator is issued from the
 deployed gateway's CA and listed in ``GATEWAY_OPERATOR_CLIENTS``. The issued bundle must
 be the layout AequorOS reads, its entry must configure a working operator, and the
-command must never print a private key to a terminal or run where the CA is the Bank's.
+command must never print a private key to a terminal, nor fall back to key files in
+production.
 """
 
 from __future__ import annotations
@@ -121,11 +122,11 @@ def test_a_private_key_is_never_printed_to_a_terminal(monkeypatch: pytest.Monkey
     assert out.buffer.getvalue() == b""
 
 
-def test_production_issues_from_the_banks_ca_not_this_command(
+def test_production_refuses_without_a_key_service(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     code, out = _run(monkeypatch, "production", tty=False)
-    assert code == 2
+    assert code == 1
     assert out.buffer.getvalue() == b""
 
 

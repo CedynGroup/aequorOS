@@ -340,6 +340,7 @@ function DecidePanel({
   pkg: RegulatoryPackageSummaryRead;
 }) {
   const { effectiveAuthority, profile } = useUserProfile();
+  const { bank } = useBankContext();
   const decide = useDecidePackageApproval(bankId);
   const detailQuery = useRegulatoryPackage(bankId, pkg.id);
   // For the selected package only — the summary payload carries no attestation
@@ -372,6 +373,17 @@ function DecidePanel({
       : !filingAuthority.mayApprove);
   const currentStageTitle =
     currentStage?.title ?? pkg.currentStageTitle ?? "the current review stage";
+  // Approving and sending on are two acts. Between them the return waits on the
+  // officer who approved it, and whoever is next needs to know that.
+  const sentOnPending = chain?.awaitingHandOff === true;
+  const nextStageTitle =
+    chain?.stages.find((stage) => stage.seq === (chain.currentStageSeq ?? 0) + 1)
+      ?.title ?? "Validator";
+  const approvedBy =
+    [...(currentStage?.decisions ?? [])]
+      .reverse()
+      .find((row) => row.round === chain?.round && row.decision !== "returned")
+      ?.decidedByName ?? null;
   const stageDecision = useDecidePackageFilingStage(bankId);
   const handOff = useHandOffPackageFilingStage(bankId);
   const filingSetQuery = usePackageFilingSet(bankId, pkg.id, atTransmitStage);
@@ -670,11 +682,14 @@ function DecidePanel({
             className="rounded-sm border border-border-light bg-surface px-3.5 py-3"
           >
             <p className="text-body font-medium text-navy">
-              This return is with {currentStageTitle}.
+              {sentOnPending
+                ? "Approved, but not sent on yet."
+                : `This return is with ${currentStageTitle}.`}
             </p>
             <p className="mt-1 text-caption leading-relaxed text-navy/85">
-              Another officer is responsible for this stage&apos;s decision.
-              There is nothing for you to do here.
+              {sentOnPending
+                ? `${approvedBy ?? currentStageTitle} has approved this return but has not sent it on. Ask them to open it here and press “Send to ${nextStageTitle}”.`
+                : "Another officer is responsible for this stage\u2019s decision. There is nothing for you to do here."}
             </p>
           </div>
         ) : atTransmitStage ? (
@@ -690,8 +705,9 @@ function DecidePanel({
               This return is with you as Validator.
             </p>
             <p className="mt-1 text-caption leading-relaxed text-navy/85">
-              Approving it files it with {centralBankName()}. Read the figures
-              below first — after this it cannot be recalled.
+              {sentOnPending
+                ? `Your approval is recorded. Transmit the return to file it with ${centralBankName()}. Once filed, it cannot be recalled.`
+                : `Read the figures below, then approve. Approving does not file the return: you transmit it to ${centralBankName()} as a separate step.`}
             </p>
             {/* The same three acts as the Approver, ending in the filing:
                 Approve, Reject, Transmit. Transmit is unavailable until the
@@ -1075,7 +1091,7 @@ function DecidePanel({
               returnCode: pkg.returnCode,
               returnName: pkg.returnCode,
               reportingDate: fmtDateUTC(pkg.reportingDate),
-              institutionName: pkg.bankId,
+              institutionName: bank?.name ?? pkg.bankId,
               deadline: null,
               channelLabel: regShort(),
               isSimulated: false,

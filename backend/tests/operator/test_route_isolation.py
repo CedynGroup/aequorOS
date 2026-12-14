@@ -129,12 +129,15 @@ def test_operator_app_serves_only_operator_routes() -> None:
         "/operator/v1/regulatory-parameters/{param_id}/approve",
         # Every institution on the AequorOS Reporting Gateway (no tenant: the channel
         # itself), operator-admin only and audited, refused or not.
-        "/operator/v1/reporting-gateway/institutions",
+        # Letting an institution file takes two administrators: list and ask (GET/POST),
+        # then approve or decline.
+        "/operator/v1/reporting-gateway/change-requests",
+        "/operator/v1/reporting-gateway/change-requests",
+        "/operator/v1/reporting-gateway/change-requests/{request_id}/approve",
+        "/operator/v1/reporting-gateway/change-requests/{request_id}/decline",
         "/operator/v1/reporting-gateway/institutions",
         "/operator/v1/reporting-gateway/institutions/{code}",
-        "/operator/v1/reporting-gateway/institutions/{code}/clients",
         "/operator/v1/reporting-gateway/institutions/{code}/clients/{client_id}/revoke",
-        "/operator/v1/reporting-gateway/institutions/{code}/signing-keys",
         "/operator/v1/reporting-gateway/institutions/{code}/signing-keys/{kid}/retire",
         "/operator/v1/reporting-gateway/institutions/{code}/status",
         # Cross-tenant health board (GET list) + provisioning (POST) + per-tenant
@@ -152,14 +155,17 @@ def test_operator_app_serves_only_operator_routes() -> None:
         "/operator/v1/tenants/{org_id}/banks/{bank_id}/encryption-key/reencrypt",
         "/operator/v1/tenants/{org_id}/banks/{bank_id}/encryption-key/retire",
         "/operator/v1/tenants/{org_id}/banks/{bank_id}/encryption-key/rotate",
-        # Reporting gateway enrolment: read (GET) and enrol, idempotent (POST).
+        # Reporting gateway enrolment: one administrator asks, another approves.
         # Setup the channel operator performs; banks never handle its keys.
         "/operator/v1/tenants/{org_id}/banks/{bank_id}/reporting-gateway",
         # Client certificate renewal: renew or resume now, and cancel an unfinished
         # renewal before the bank is switched over (both POST, session-gated).
         "/operator/v1/tenants/{org_id}/banks/{bank_id}/reporting-gateway/certificate-renewal",
         "/operator/v1/tenants/{org_id}/banks/{bank_id}/reporting-gateway/certificate-renewal/cancel",
-        "/operator/v1/tenants/{org_id}/banks/{bank_id}/reporting-gateway/enrolment",
+        "/operator/v1/tenants/{org_id}/banks/{bank_id}/reporting-gateway/connection-test",
+        "/operator/v1/tenants/{org_id}/banks/{bank_id}/reporting-gateway/enrolment-requests",
+        "/operator/v1/tenants/{org_id}/banks/{bank_id}/reporting-gateway/enrolment-requests/{request_id}/approve",
+        "/operator/v1/tenants/{org_id}/banks/{bank_id}/reporting-gateway/enrolment-requests/{request_id}/decline",
         # BI mart history walk (session-gated, audited as bi.backfill). Operator-
         # initiated only: the product hooks build forward, nothing builds back,
         # and the cost is the tenant's book depth times the window asked for.

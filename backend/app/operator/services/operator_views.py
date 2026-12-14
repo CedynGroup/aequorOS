@@ -660,6 +660,17 @@ def get_tenant_activity(db: Session, organization_id: str, limit: int) -> Tenant
 
     for run in db.scalars(
         select(RegulatoryRun)
+        .options(
+            load_only(
+                RegulatoryRun.organization_id,
+                RegulatoryRun.completed_at,
+                RegulatoryRun.created_at,
+                RegulatoryRun.bank_id,
+                RegulatoryRun.module,
+                RegulatoryRun.scenario_code,
+                RegulatoryRun.status,
+            )
+        )
         .where(RegulatoryRun.organization_id == organization_id)
         .order_by(RegulatoryRun.created_at.desc())
         .limit(limit)

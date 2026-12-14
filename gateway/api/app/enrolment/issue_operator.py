@@ -11,8 +11,8 @@ the entry to add to ``GATEWAY_OPERATOR_CLIENTS``. The key is created in a tempor
 directory and exists afterwards only in the archive: the gateway keeps no copy. The
 issue is recorded in the audit log.
 
-Only where the gateway's own CA issues certificates (``local``, ``test``, ``sandbox``);
-in ``production`` the CA is the one held in the Bank's key service.
+In ``production`` the certificate is signed by the CA key in the key service
+(``GATEWAY_KEY_STORE=transit``); without one the command refuses.
 """
 
 from __future__ import annotations
@@ -54,16 +54,8 @@ def main(argv: list[str]) -> int:
             file=sys.stderr,
         )
         return 2
-    settings = get_settings()
-    if not settings.uses_local_keys:
-        print(
-            "refusing: in production operator certificates come from the CA in the Bank's "
-            "key service",
-            file=sys.stderr,
-        )
-        return 2
-    ctx = app_context(create_app(settings, run_scheduler=False))
     try:
+        ctx = app_context(create_app(get_settings(), run_scheduler=False))
         ca = require_ca(ctx.ca)
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp) / args.client_id

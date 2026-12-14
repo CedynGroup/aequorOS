@@ -399,6 +399,9 @@ class InspectorSessionCreate(ClosedModel):
     #: Session lifetime in minutes (15–60). The session is a viewing window;
     #: it grants no access on its own — the read endpoints are what render data.
     ttl_minutes: int = Field(default=30, ge=15, le=60)
+    #: ``changes`` allows staff writes to this one bank; each write keeps its own
+    #: role check, and the examiner token stays read-only either way.
+    access: Literal["read_only", "changes"] = "read_only"
 
 
 class InspectorSessionRead(ClosedModel):
@@ -408,7 +411,7 @@ class InspectorSessionRead(ClosedModel):
     #: bank binding landed; such a session reads no filed register.
     bank_id: str | None = None
     mode: InspectorMode
-    #: The viewing window is read-only; separately minted examiner tokens also grant only reads.
+    #: False only when opened for changes; examiner tokens grant only reads either way.
     read_only: bool
     started_by: str
     started_at: datetime

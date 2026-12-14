@@ -8,6 +8,9 @@
  * only), mark it live or suspend it, revoke a client, retire a key. The
  * institution keeps its private keys; nothing here ever asks for one.
  *
+ * Whatever lets it file is a request another administrator approves. Stopping it
+ * (suspend, revoke, retire) takes effect at once.
+ *
  * An AequorOS client bank shows the same record, but its client and signature
  * key are managed from its tenant page, where AequorOS holds them.
  */
@@ -16,13 +19,13 @@ import { use, useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
   ApiError,
-  changeGatewayInstitutionStatus,
   getGatewayInstitution,
-  issueGatewayClient,
-  registerGatewaySigningKey,
+  listGatewayChanges,
+  requestGatewayChange,
   retireGatewaySigningKey,
   revokeGatewayClient,
-  type GatewayClientIssued,
+  suspendGatewayInstitution,
+  type GatewayChangeAsk,
   type GatewayInstitution,
 } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
@@ -30,7 +33,6 @@ import { fmtDate } from "@/lib/format";
 import {
   Button,
   Chip,
-  CopyButton,
   ErrorPanel,
   Field,
   FieldRow,
@@ -49,48 +51,57 @@ import {
   institutionTypeLabel,
   parsePublicJwk,
 } from "@/components/gateway/labels";
+import { ChangeList } from "@/components/gateway/ChangeList";
 
 type Act = (fn: () => Promise<GatewayInstitution>) => Promise<boolean>;
+/** Send a request for approval; resolves false, with the error shown, when refused. */
+type Ask = (change: GatewayChangeAsk) => Promise<boolean>;
 
 function asError(err: unknown, fallback: string): ApiError {
   return err instanceof ApiError ? err : new ApiError("gateway_action_failed", fallback, 0);
 }
 
-function IssueClient({ code, onIssued }: { code: string; onIssued: () => void }) {
+function IssueClient({ code, ask }: { code: string; ask: Ask }) {
   const [environment, setEnvironment] = useState<"sandbox" | "production">("sandbox");
   const [csr, setCsr] = useState("");
   const [jwkText, setJwkText] = useState("");
   const [software, setSoftware] = useState("");
   const [version, setVersion] = useState("");
+  const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<ApiError | null>(null);
-  const [issued, setIssued] = useState<GatewayClientIssued | null>(null);
   const jwk = jwkText.trim() ? parsePublicJwk(jwkText) : null;
   const jwkError = typeof jwk === "string" ? jwk : undefined;
   const csrError =
     csr.trim() && !csr.includes("BEGIN CERTIFICATE REQUEST")
       ? "Paste the certificate request (PEM, BEGIN CERTIFICATE REQUEST)."
       : undefined;
-  const ready = csr.trim() !== "" && !csrError && jwk !== null && typeof jwk !== "string";
+  const ready =
+    csr.trim() !== "" &&
+    !csrError &&
+    jwk !== null &&
+    typeof jwk !== "string" &&
+    reason.trim().length >= 3;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!ready || typeof jwk === "string" || jwk === null) return;
     setBusy(true);
-    setError(null);
-    try {
-      const result = await issueGatewayClient(code, {
+    const sent = await ask({
+      kind: "client_issue",
+      institution_code: code,
+      reason: reason.trim(),
+      client: {
         environment,
         csr_pem: csr.trim(),
         public_jwk: jwk,
         software: software.trim() && version.trim() ? { name: software.trim(), version: version.trim() } : null,
-      });
-      setIssued(result);
-      onIssued();
-    } catch (err) {
-      setError(asError(err, "The client was not issued."));
-    } finally {
-      setBusy(false);
+      },
+    });
+    setBusy(false);
+    if (sent) {
+      setCsr("");
+      setJwkText("");
+      setReason("");
     }
   }
 
@@ -98,8 +109,8 @@ function IssueClient({ code, onIssued }: { code: string; onIssued: () => void })
     <form onSubmit={submit} className="space-y-3" aria-label="Issue an API client">
       <p className="text-caption leading-relaxed text-slate">
         The institution creates a P-256 key pair, keeps the private key, and sends you a
-        certificate request for it with the same key&rsquo;s public JWK. The gateway checks the two
-        match, signs the certificate, and you send the certificate back.
+        certificate request for it with the same key&rsquo;s public JWK. Once another administrator
+        approves, the gateway signs the certificate and you send it back.
       </p>
       <div className="grid gap-3 sm:grid-cols-3">
         <Field label="Environment" htmlFor="ic-env">
@@ -125,44 +136,41 @@ function IssueClient({ code, onIssued }: { code: string; onIssued: () => void })
       <Field label="Public key (JWK)" htmlFor="ic-jwk" error={jwkError}>
         <Textarea id="ic-jwk" rows={3} className="font-mono text-micro" value={jwkText} onChange={(e) => setJwkText(e.target.value)} />
       </Field>
+      <Field label="Reason" htmlFor="ic-reason" required>
+        <Input id="ic-reason" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </Field>
       <Button type="submit" loading={busy} disabled={!ready}>
-        Issue API client
+        Ask to issue API client
       </Button>
-      {error && <ErrorPanel error={error} context="Issue client" />}
-      {issued && (
-        <div className="space-y-2 rounded-sm border border-border-light p-3" role="status">
-          <p className="text-caption font-medium text-success">
-            Client {issued.client_id} issued, valid until {fmtDate(issued.not_after)}. Send the
-            client id and certificate to the institution.
-          </p>
-          <FieldRow label="Client id">
-            <span className="font-mono">{issued.client_id}</span> <CopyButton value={issued.client_id} />
-          </FieldRow>
-          <FieldRow label="Certificate">
-            <CopyButton value={issued.certificate_pem} label="Copy certificate" />
-          </FieldRow>
-          <FieldRow label="Certificate chain">
-            <CopyButton value={issued.certificate_chain_pem} label="Copy chain" />
-          </FieldRow>
-        </div>
-      )}
     </form>
   );
 }
 
-function RegisterKey({ code, act }: { code: string; act: Act }) {
+function RegisterKey({ code, ask }: { code: string; ask: Ask }) {
+  const [reason, setReason] = useState("");
   const [kid, setKid] = useState("");
   const [jwkText, setJwkText] = useState("");
   const jwk = jwkText.trim() ? parsePublicJwk(jwkText) : null;
   const jwkError = typeof jwk === "string" ? jwk : undefined;
   const kidError = kid.trim() && !/^[A-Za-z0-9._-]{3,80}$/.test(kid.trim()) ? "Letters, digits, dots, dashes and underscores only." : undefined;
-  const ready = kid.trim() !== "" && !kidError && jwk !== null && typeof jwk !== "string";
+  const ready =
+    kid.trim() !== "" &&
+    !kidError &&
+    jwk !== null &&
+    typeof jwk !== "string" &&
+    reason.trim().length >= 3;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!ready || typeof jwk === "string" || jwk === null) return;
-    const done = await act(() => registerGatewaySigningKey(code, { kid: kid.trim(), public_jwk: jwk }));
-    if (done) {
+    const sent = await ask({
+      kind: "signing_key",
+      institution_code: code,
+      reason: reason.trim(),
+      signing_key: { kid: kid.trim(), public_jwk: jwk },
+    });
+    if (sent) {
+      setReason("");
       setKid("");
       setJwkText("");
     }
@@ -180,17 +188,20 @@ function RegisterKey({ code, act }: { code: string; act: Act }) {
       <Field label="Public key (JWK)" htmlFor="rk-jwk" error={jwkError}>
         <Textarea id="rk-jwk" rows={3} className="font-mono text-micro" value={jwkText} onChange={(e) => setJwkText(e.target.value)} />
       </Field>
+      <Field label="Reason" htmlFor="rk-reason" required>
+        <Input id="rk-reason" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </Field>
       <Button type="submit" disabled={!ready}>
-        Register signature key
+        Ask to register signature key
       </Button>
     </form>
   );
 }
 
-function StatusControl({ institution, act }: { institution: GatewayInstitution; act: Act }) {
+function StatusControl({ institution, act, ask }: { institution: GatewayInstitution; act: Act; ask: Ask }) {
   const [reason, setReason] = useState("");
   const next = institution.status === "suspended" ? "live" : institution.status === "live" ? "suspended" : "live";
-  const label = next === "live" ? (institution.status === "suspended" ? "Reinstate" : "Mark live") : "Suspend";
+  const label = next === "live" ? (institution.status === "suspended" ? "Ask to reinstate" : "Ask to mark live") : "Suspend";
   return (
     <form
       className="flex flex-wrap items-end gap-3"
@@ -198,12 +209,17 @@ function StatusControl({ institution, act }: { institution: GatewayInstitution; 
       onSubmit={async (event) => {
         event.preventDefault();
         if (reason.trim().length < 3) return;
-        if (await act(() => changeGatewayInstitutionStatus(institution.code, { status: next, reason: reason.trim() }))) {
+        const why = reason.trim();
+        const done =
+          next === "suspended"
+            ? await act(() => suspendGatewayInstitution(institution.code, why))
+            : await ask({ kind: "go_live", institution_code: institution.code, reason: why });
+        if (done) {
           setReason("");
         }
       }}
     >
-      <Field label="Reason" htmlFor="st-reason" hint={next === "suspended" ? "A suspended institution's clients cannot obtain tokens." : "Recorded in the gateway's audit chain."}>
+      <Field label="Reason" htmlFor="st-reason" hint={next === "suspended" ? "Takes effect at once: the institution can no longer file." : "Another administrator approves this."}>
         <Input id="st-reason" className="w-96" value={reason} onChange={(e) => setReason(e.target.value)} />
       </Field>
       <Button type="submit" variant={next === "suspended" ? "danger" : "primary"} disabled={reason.trim().length < 3}>
@@ -217,6 +233,7 @@ export default function GatewayInstitutionPage({ params }: { params: Promise<{ c
   const { code: raw } = use(params);
   const code = decodeURIComponent(raw);
   const record = useApi(() => getGatewayInstitution(code), [code]);
+  const changes = useApi(() => listGatewayChanges(code), [code]);
   const [current, setCurrent] = useState<GatewayInstitution | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [revokeReason, setRevokeReason] = useState("");
@@ -230,6 +247,18 @@ export default function GatewayInstitutionPage({ params }: { params: Promise<{ c
       return true;
     } catch (err) {
       setError(asError(err, "The gateway did not complete the action."));
+      return false;
+    }
+  };
+
+  const ask: Ask = async (change) => {
+    setError(null);
+    try {
+      await requestGatewayChange(change);
+      changes.reload();
+      return true;
+    } catch (err) {
+      setError(asError(err, "The request was not sent."));
       return false;
     }
   };
@@ -254,6 +283,15 @@ export default function GatewayInstitutionPage({ params }: { params: Promise<{ c
         {institution && (
           <>
             {error && <ErrorPanel error={error} context="Gateway" />}
+            <ChangeList
+              changes={changes.data?.items ?? []}
+              onChanged={() => {
+                setCurrent(null);
+                changes.reload();
+                record.reload();
+              }}
+            />
+            {changes.error && <ErrorPanel error={changes.error} context="Gateway requests" />}
             <SectionCard
               title="Enrolment"
               actions={<Chip tone={STATUS_TONE[institution.status]}>{STATUS_LABEL[institution.status]}</Chip>}
@@ -273,7 +311,7 @@ export default function GatewayInstitutionPage({ params }: { params: Promise<{ c
                     )}
                   </FieldRow>
                 </div>
-                <StatusControl institution={institution} act={act} />
+                <StatusControl institution={institution} act={act} ask={ask} />
               </div>
               {managedByAequoros && (
                 <p className="mt-3 text-caption text-slate">
@@ -335,7 +373,7 @@ export default function GatewayInstitutionPage({ params }: { params: Promise<{ c
               )}
               {!managedByAequoros && (
                 <div className="mt-5 border-t border-border-light pt-4">
-                  <IssueClient code={institution.code} onIssued={record.reload} />
+                  <IssueClient code={institution.code} ask={ask} />
                 </div>
               )}
             </SectionCard>
@@ -376,7 +414,7 @@ export default function GatewayInstitutionPage({ params }: { params: Promise<{ c
               )}
               {!managedByAequoros && (
                 <div className="mt-5 border-t border-border-light pt-4">
-                  <RegisterKey code={institution.code} act={act} />
+                  <RegisterKey code={institution.code} ask={ask} />
                 </div>
               )}
             </SectionCard>

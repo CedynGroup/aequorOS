@@ -40,6 +40,7 @@ from app.reporting.schemas.packages import (
     ReportingSettingsRead,
     ReportingSettingsWriteAcknowledgement,
 )
+from app.reporting.service import gateway_state
 from app.reporting.service.common import require_actor
 from app.reporting.service.configure_access import require_reporting_configure_access
 from app.services.audit import record_event
@@ -206,14 +207,16 @@ def _channel_ready(db: Session, ctx: TenantContext, bank_id: str, channel: str) 
     )
     if row is None:
         return False
-    key = "enrolled_at" if channel == "reporting_gateway" else "api_base_url"
-    return bool(row.config.get(key))
+    if channel == "reporting_gateway":
+        return gateway_state.can_file(row.config)
+    return bool(row.config.get("api_base_url"))
 
 
 _NOT_READY = {
     "reporting_gateway": (
-        "Your bank is not yet enrolled on the AequorOS Reporting Gateway, so it cannot be the "
-        "default channel. Ask your AequorOS team to enrol it."
+        "Your bank's connection to the AequorOS Reporting Gateway is not working yet, so it "
+        "cannot be the default channel. Ask your AequorOS team to enrol the bank or to check "
+        "its connection."
     ),
     "orass_api": (
         "ORASS is not connected for your bank, so it cannot be the default channel. "

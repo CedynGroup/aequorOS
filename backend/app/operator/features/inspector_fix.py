@@ -1,8 +1,9 @@
 """Session-gated deep tenant FIXES (Tenant Inspector, the write side).
 
 Each route REMEDIATES a bank issue from inside an ACTIVE inspection session:
-it (1) resolves the caller's active session via ``require_active_inspection``
-(403 ``inspection_required`` otherwise), (2) performs the fix on the operator's
+it (1) resolves the caller's active session, opened for changes to the bank being
+fixed, via ``require_change_session`` (403 ``inspection_required`` with no session,
+``change_session_required`` with a read-only one), (2) performs the fix on the operator's
 cross-tenant BYPASSRLS session — NEVER a tenant impersonation token — and
 (3) writes an ``inspector.fix.*`` row to ``operator_audit_log`` before the single
 commit, so the action and its audit land (or roll back) atomically. ``note`` is
@@ -16,7 +17,7 @@ from fastapi import APIRouter
 
 from app.live.public import live_refresh_triggers
 from app.operator.deps import Operator, OperatorDb, record_operator_action
-from app.operator.inspection import require_active_inspection
+from app.operator.inspection import require_change_session, require_session_bank
 from app.operator.schemas import (
     FixConfigChangeRead,
     FixConfigRequest,
@@ -41,8 +42,10 @@ def fix_recompute(
     """Recompute the bank's live metrics (enqueues a ``pipeline_refresh``).
     Session-gated + audited as ``inspector.fix.recompute``."""
     organization_id = normalize_public_id(org_id)
-    session = require_active_inspection(db, operator, organization_id)
+    bank_id = normalize_public_id(payload.bank_id) if payload.bank_id else None
+    session = require_change_session(db, operator, organization_id, bank_id)
     result = inspector_fix.recompute(db, organization_id, payload)
+    require_session_bank(session, result.bank_id)
     record_operator_action(
         db,
         operator,
@@ -67,8 +70,10 @@ def fix_official_run(
     """Mint an immutable official filing run (enqueues an ``official_run``).
     Session-gated + audited as ``inspector.fix.official_run``."""
     organization_id = normalize_public_id(org_id)
-    session = require_active_inspection(db, operator, organization_id)
+    bank_id = normalize_public_id(payload.bank_id) if payload.bank_id else None
+    session = require_change_session(db, operator, organization_id, bank_id)
     result = inspector_fix.official_run(db, organization_id, payload)
+    require_session_bank(session, result.bank_id)
     record_operator_action(
         db,
         operator,
@@ -93,7 +98,8 @@ def fix_rerun_ingestion(
     """Re-process an ingestion batch (404 if the batch is not this org's).
     Session-gated + audited as ``inspector.fix.rerun_ingestion``."""
     organization_id = normalize_public_id(org_id)
-    session = require_active_inspection(db, operator, organization_id)
+    bank_id = inspector_fix.batch_bank(db, organization_id, payload.batch_id)
+    session = require_change_session(db, operator, organization_id, bank_id)
     result = inspector_fix.rerun_ingestion(db, organization_id, payload)
     record_operator_action(
         db,
@@ -123,7 +129,8 @@ def fix_redrive_dedup(
     ``inspector.fix.redrive_dedup``, carrying the recorded failure it recovers
     from so the audit says what was being fixed."""
     organization_id = normalize_public_id(org_id)
-    session = require_active_inspection(db, operator, organization_id)
+    bank_id = inspector_fix.batch_bank(db, organization_id, payload.batch_id)
+    session = require_change_session(db, operator, organization_id, bank_id)
     result = inspector_fix.redrive_dedup(db, organization_id, payload)
     record_operator_action(
         db,
@@ -154,8 +161,10 @@ def fix_config(
     ``threshold_value`` supersession (404 if the target is not this org's).
     Session-gated + audited as ``inspector.fix.config`` with before + after."""
     organization_id = normalize_public_id(org_id)
-    session = require_active_inspection(db, operator, organization_id)
+    session = require_change_session(db, operator, organization_id, None)
     result = inspector_fix.apply_config(db, organization_id, payload, approved_by=operator.email)
+    if isinstance(result.after.get("bank_id"), str):
+        require_session_bank(session, result.after["bank_id"])
     if result.kind == "threshold_value" and result.after.get("register") == "liquidity":
         bank_id = result.after.get("bank_id")
         if not isinstance(bank_id, str):

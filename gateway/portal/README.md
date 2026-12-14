@@ -40,7 +40,7 @@ pnpm dev
 ```
 
 Sign-in sends you to the identity provider (`GATEWAY_OIDC_ISSUER`; locally the
-API's development provider at `/dev/oidc`) with the authorization-code flow
+API's own provider at `/idp`) with the authorization-code flow
 and PKCE. The provider must accept `http://localhost:3100/auth/callback` as a
 redirect URI for client `srg-portal`.
 
@@ -59,7 +59,7 @@ All variables are server-side. See `.env.example` for the full list.
 | `GATEWAY_ENV` | `local` under `next dev`, else `production` | Unset in a deployment means strict. |
 | `GATEWAY_PORTAL_MOCK` | off | `1` serves fixtures and synthetic sign-in. |
 | `GATEWAY_API_URL` | `http://localhost:8200` | The gateway service. https required in production. |
-| `GATEWAY_OIDC_ISSUER` | `http://localhost:8200/dev/oidc` | BoG's OIDC provider. https required in production. |
+| `GATEWAY_OIDC_ISSUER` | `http://localhost:8200/idp` | BoG's OIDC provider. https required in production. |
 | `GATEWAY_OIDC_CLIENT_ID` | `srg-portal` | The portal's client id at the provider. |
 | `GATEWAY_OIDC_CLIENT_SECRET` | none | Only for a confidential client registration. |
 | `GATEWAY_OIDC_SCOPE` | `openid profile email` | Add `groups` if the provider needs it. |

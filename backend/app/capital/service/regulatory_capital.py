@@ -39,6 +39,7 @@ from app.capital.domain.ecl import (
 )
 from app.capital.domain.engine import (
     FACT_GROUP_CAPITAL_COMPONENT,
+    GENERAL_PROVISIONS_CATEGORY,
     MODELLED_ECL_CHARGE_CATEGORY,
     TIER_CET1,
     TRIGGER_EARLY_WARNING,
@@ -1972,6 +1973,36 @@ def _to_engine_fact(fact: FinancialFactRow) -> CapitalFact:
             else None
         ),
     )
+
+
+def filing_workbook_inputs(
+    db: Session, ctx: TenantContext, bank: Bank, period: BankReportingPeriod, run_id: UUID
+) -> dict[str, str]:
+    """What the capital calculation uses that the filed capital tables do not show.
+
+    Recorded on the package so its Excel workbook can recompute the leverage ratio
+    and the general provisions admitted to Tier 2. Read from the sealed run's own
+    lines, numbered the way :func:`get_bsd2_preview` numbers them.
+    """
+    run = db.get(RegulatoryRun, run_id)
+    if run is None:
+        return {}
+    sections = _sections_from_run(db, run)
+    inputs: dict[str, str] = {}
+    for line in sections.get("ratio", []):
+        if line.line_code == "leverage_ratio" and line.exposure_amount is not None:
+            inputs["leverage_exposure_ghs"] = str(line.exposure_amount)
+    *_, tier2 = _partition_components(sections.get("capital_component", []))
+    cap = _load_active_params(db, ctx, bank, period.period_end).thresholds.get(
+        "tier2_gp_cap_pct_credit_rwa"
+    )
+    for index, line in enumerate(tier2, start=1):
+        is_provisions = line.line_code.endswith(f":{GENERAL_PROVISIONS_CATEGORY}")
+        if is_provisions and cap is not None and line.exposure_amount is not None:
+            inputs["general_provisions_line"] = f"6.{index}"
+            inputs["general_provisions_booked_ghs"] = str(line.exposure_amount)
+            inputs["tier2_gp_cap_pct_credit_rwa"] = str(cap)
+    return inputs
 
 
 def _load_active_params(

@@ -320,6 +320,8 @@ def make_harness(
     client_host: str | None = None,
     ca: Any = None,
     oidc_issuer: str = "",
+    cipher: Any = None,
+    **overrides: Any,
 ) -> Harness:
     tmp.mkdir(parents=True, exist_ok=True)
     if database_url is None:
@@ -342,14 +344,25 @@ def make_harness(
         scheduler_enabled=False,
         trusted_proxies=trusted_proxies,
         oidc_issuer=oidc_issuer,
+        **overrides,
     )
     clock = SettableClock(START)
     if ca is None and env == "production":
         from app.enrolment.ca import LocalCertificateAuthority
 
         ca = LocalCertificateAuthority(keys_dir / "ca", clock)
+    if cipher is None and env == "production":
+        from app.keys.cipher import LocalFileCipher
+
+        cipher = LocalFileCipher(keys_dir, "gateway-secrets-2026-q4")
     app = create_app(
-        settings, clock=clock, database=Database(engine), run_scheduler=False, keys=keys, ca=ca
+        settings,
+        clock=clock,
+        database=Database(engine),
+        run_scheduler=False,
+        keys=keys,
+        ca=ca,
+        cipher=cipher,
     )
     return Harness(app, app_context(app), clock, engine, client_host)
 

@@ -290,6 +290,7 @@ REGISTRY: dict[str, ReturnDefinition] = {
             # [confirm]; NSFR has no BoG instrument.
             deadline_rule=monthly_day(9),
             generator="liquidity",
+            supports_working_copy=True,
             template_id="bog-bsd3-liquidity-v1",
             fidelity="PARTIAL",
             default_channel="orass_sandbox",
@@ -343,6 +344,7 @@ REGISTRY: dict[str, ReturnDefinition] = {
             # CONFIRMED: the published grids carry more columns/rows than the
             # canonical data honestly fills — nothing missing is fabricated.
             generator="lmt",
+            supports_working_copy=True,
             template_id="bog-lmt-liquidity-v1",
             fidelity="PARTIAL",
             default_channel="orass_sandbox",
@@ -458,6 +460,7 @@ REGISTRY: dict[str, ReturnDefinition] = {
             # the ensuing quarter" (IRRBB Guideline ¶11, ¶55).
             deadline_rule=quarterly_days_after(9),
             generator="irrbb",
+            supports_working_copy=True,
             template_id="bog-irrbb-pilot-v1",
             fidelity="REPRESENTATIVE",
             default_channel="email",
@@ -546,6 +549,7 @@ REGISTRY: dict[str, ReturnDefinition] = {
             deadline_rule=daily_next_business_day(10, 0),
             due_time="10:00",
             generator="dbk",
+            supports_working_copy=True,
             template_id="bog-dbk-daily-v1",
             fidelity="REPRESENTATIVE",
             default_channel="orass_sandbox",
@@ -579,6 +583,7 @@ REGISTRY: dict[str, ReturnDefinition] = {
             # overridable once ORASS onboarding confirms the LE deadline.
             deadline_rule=monthly_day(9),
             generator="large_exposures",
+            supports_working_copy=True,
             template_id="bog-le-monthly-v1",
             fidelity="CONFIRMED",
             default_channel="orass_sandbox",
@@ -833,6 +838,7 @@ REGISTRY: dict[str, ReturnDefinition] = {
             # Guideline ¶67; ICAAP Guideline ¶72/¶82).
             deadline_rule=annual_month_day(3, 31),
             generator="icaap_stress",
+            supports_working_copy=True,
             template_id="bog-icaap-stress-v1",
             fidelity="REPRESENTATIVE",
             default_channel="manual",
@@ -867,6 +873,7 @@ REGISTRY: dict[str, ReturnDefinition] = {
             # Guideline ¶67), submitted within the ICAAP.
             deadline_rule=annual_month_day(3, 31),
             generator="icaap_stress_appendix2",
+            supports_working_copy=True,
             template_id="bog-icaap-stress-appendix2-v1",
             # The Appendix II structure is published in the directive (CONFIRMED);
             # the snapshot IS those tables, sourced from a Board-attested enterprise-
@@ -972,6 +979,7 @@ REGISTRY: dict[str, ReturnDefinition] = {
             frequency="quarterly",
             deadline_rule=quarterly_days_after(30),
             generator="stress_pack",
+            supports_working_copy=True,
             template_id="aeq-stress-pack-v1",
             fidelity="REPRESENTATIVE",
             default_channel="manual",

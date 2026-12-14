@@ -16,12 +16,13 @@ dependencies = [
     "jsonschema>=4.23",
     "python-multipart>=0.0.20",
     "argon2-cffi>=23.1",
+    "httpx>=0.28",
+    "segno>=1.6",
 ]
 
 [dependency-groups]
 dev = [
     "pytest>=8.3",
-    "httpx>=0.28",
     "ruff>=0.8",
     "basedpyright>=1.22",
     "types-jsonschema>=4.23",

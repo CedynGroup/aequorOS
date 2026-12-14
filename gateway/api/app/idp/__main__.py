@@ -5,6 +5,7 @@
     python -m app.idp set-password --email ... --password-stdin
     python -m app.idp disable --email ...
     python -m app.idp enable --email ...      (also clears a lockout)
+    python -m app.idp reset-mfa --email ...   (the next sign-in sets up a new authenticator)
     python -m app.idp list
 
 Passwords are read from standard input only, never from an argument, so they stay out
@@ -24,6 +25,8 @@ from app.core.errors import ApiError
 from app.core.settings import get_settings
 from app.db.models import StaffAccount
 from app.idp.accounts import account_by_email, create_account, set_password, set_status
+from app.idp.second_factor import authenticator_of, clear_wrong_codes, reset
+from app.keys.provider import KeyConfigurationError
 from app.main import create_app
 
 
@@ -56,7 +59,7 @@ def main(argv: list[str]) -> int:
     create.add_argument("--family-name")
     create.add_argument("--group", action="append", required=True)
     create.add_argument("--password-stdin", action="store_true")
-    for name in ("set-password", "disable", "enable"):
+    for name in ("set-password", "disable", "enable", "reset-mfa"):
         sub = commands.add_parser(name)
         sub.add_argument("--email", required=True)
         if name == "set-password":
@@ -77,9 +80,11 @@ def main(argv: list[str]) -> int:
         with ctx.db.session() as session:
             if args.command == "list":
                 for account in session.scalars(select(StaffAccount).order_by(StaffAccount.email)):
+                    enrolled = authenticator_of(session, account.subject) is not None
                     print(
                         f"{account.email}\t{account.name}\t{account.status}\t"
-                        f"{','.join(account.groups)}"
+                        f"{','.join(account.groups)}\t"
+                        f"{'authenticator set up' if enrolled else 'no authenticator'}"
                     )
                 return 0
             if args.command == "create":
@@ -102,6 +107,11 @@ def main(argv: list[str]) -> int:
                 return 1
             if args.command == "set-password":
                 set_password(session, ctx, account, _password(args), by=by)
+                clear_wrong_codes(session, account.subject)
+            elif args.command == "reset-mfa":
+                if not reset(session, ctx, account, by=by):
+                    print(f"{account.email} has no authenticator to reset")
+                    return 0
             else:
                 set_status(
                     session,
@@ -110,10 +120,14 @@ def main(argv: list[str]) -> int:
                     "active" if args.command == "enable" else "disabled",
                     by=by,
                 )
+                clear_wrong_codes(session, account.subject)
             print(f"{args.command}: {account.email}")
             return 0
     except ApiError as exc:
         print(f"refused: {exc.detail}", file=sys.stderr)
+        return 1
+    except KeyConfigurationError as exc:
+        print(f"refused: {exc}", file=sys.stderr)
         return 1
 
 

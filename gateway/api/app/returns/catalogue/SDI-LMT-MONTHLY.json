@@ -42,7 +42,7 @@
   {
    "code": "prudential_ratio_percentages",
    "title": "BOG Prudential Ratios (%)",
-   "unit": "units",
+   "unit": "percent",
    "itemised": true,
    "optional": true,
    "columns": [

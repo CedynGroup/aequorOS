@@ -12,6 +12,7 @@ from app.reporting.schemas.reporting_gateway import (
     GatewayInstitutionCreate,
     GatewayInstitutionList,
     GatewayInstitutionStatusChange,
+    GatewayInstitutionSuspend,
     GatewaySigningKeyRegister,
 )
 from app.reporting.service import (
@@ -63,6 +64,7 @@ __all__ = [
     "GatewayInstitutionCreate",
     "GatewayInstitutionList",
     "GatewayInstitutionStatusChange",
+    "GatewayInstitutionSuspend",
     "GatewaySigningKeyRegister",
     "NAVY",
     "REGISTRY",

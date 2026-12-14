@@ -401,6 +401,8 @@ def authenticate_staff(request: Request) -> StaffPrincipal:
     identity = validate_id_token(
         token, settings=ctx.settings, now=ctx.clock.now(), resolver=staff_resolver(request)
     )
+    if ctx.settings.uses_builtin_idp and ctx.settings.requires_mfa and not identity.mfa:
+        raise ApiError("unauthenticated", "Sign in again with your authenticator code.")
     with ctx.db.session() as session:
         if ctx.settings.uses_builtin_idp:
             # An account disabled at the gateway's own provider loses access at once,

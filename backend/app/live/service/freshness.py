@@ -15,7 +15,7 @@ from uuid import UUID
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
 from app.api.deps import TenantContext
 from app.identity.public import Bank, get_bank_or_404
@@ -90,7 +90,13 @@ def get_bank_freshness(
     live_rows = {
         row.module: row
         for row in db.scalars(
-            select(LiveMetric).where(
+            select(LiveMetric)
+            .options(
+                load_only(
+                    LiveMetric.module, LiveMetric.computed_from_input_hash, LiveMetric.computed_at
+                )
+            )
+            .where(
                 LiveMetric.organization_id == ctx.organization_id,
                 LiveMetric.bank_id == bank.id,
             )
@@ -167,6 +173,12 @@ def _latest_official_run(
 ) -> RegulatoryRun | None:
     return db.scalar(
         select(RegulatoryRun)
+        # A run carries its whole input and result documents; only the hash and dates matter.
+        .options(
+            load_only(
+                RegulatoryRun.input_hash, RegulatoryRun.completed_at, RegulatoryRun.created_at
+            )
+        )
         .where(
             RegulatoryRun.organization_id == ctx.organization_id,
             RegulatoryRun.bank_id == bank.id,
@@ -185,6 +197,7 @@ def _latest_official_rating(
 ) -> ImpliedRatingRun | None:
     return db.scalar(
         select(ImpliedRatingRun)
+        .options(load_only(ImpliedRatingRun.input_hash, ImpliedRatingRun.completed_at))
         .where(
             ImpliedRatingRun.organization_id == ctx.organization_id,
             ImpliedRatingRun.bank_id == bank.id,

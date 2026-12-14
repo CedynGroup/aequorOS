@@ -1,12 +1,16 @@
 """Tenant-inspector session tracking (staff_UI.md tenant inspector).
 
-READ-ONLY session TRACKING, not an access grant. Starting a session mints NO
+Session TRACKING, not a tenant credential. Starting a session mints NO
 tenant token and NO act-as-user claim — the console renders tenant data through
 the operator read views, and the ``operator_inspector_sessions`` row (plus its
 ``operator_audit_log`` entries and the UI banner) is the diligence control that
 records WHO viewed WHICH tenant, WHEN, WHY, and under which mode. True
-act-as-user sign-in is deliberately out of scope (separate security review), so
-``read_only`` is always true this wave.
+act-as-user sign-in is deliberately out of scope (separate security review).
+
+A session is read-only unless it is opened for changes. ``read_only`` is enforced:
+staff writes to a tenant need a session opened for changes to that bank
+(``app.operator.inspection.require_change_session``), and the act-as-examiner
+token stays read-only whichever session mints it.
 
 Every query here runs on the operator's BYPASSRLS session and is scoped
 explicitly by ``organization_id`` where a tenant is named — the cross-tenant
@@ -75,12 +79,13 @@ def start_session(  # noqa: PLR0913 - one argument per session attribute
     reason: str,
     support_reference: str,
     ttl_minutes: int,
+    read_only: bool = True,
 ) -> OperatorInspectorSession:
-    """Open a READ-ONLY inspection window against one bank (404 if unknown).
+    """Open an inspection window against one bank (404 if unknown).
 
     Caller (the feature layer) owns the commit and the audit row; this only
-    stages the session. ``read_only`` is forced true — no path this wave sets
-    it otherwise. ``bank_id`` is the institution the session examines; the
+    stages the session. ``read_only`` is false only when the caller asked for a
+    session that allows changes. ``bank_id`` is the institution the session examines; the
     act-as-examiner token inherits it, so this is the durable half of the bank
     binding."""
     _require_organization(db, organization_id)
@@ -93,7 +98,7 @@ def start_session(  # noqa: PLR0913 - one argument per session attribute
         mode=mode,
         reason=reason,
         support_reference=support_reference,
-        read_only=True,
+        read_only=read_only,
         started_at=now,
         expires_at=now + timedelta(minutes=ttl_minutes),
     )

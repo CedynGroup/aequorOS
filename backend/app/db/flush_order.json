@@ -144,6 +144,7 @@
   "Notification": "app.models.notification.Notification",
   "ObjectKeyEnvelope": "app.core.key_management.models.ObjectKeyEnvelope",
   "OperatorAuditLog": "app.models.operator.OperatorAuditLog",
+  "OperatorGatewayChangeRequest": "app.operator.models.OperatorGatewayChangeRequest",
   "OperatorInspectorSession": "app.models.operator.OperatorInspectorSession",
   "OperatorUser": "app.models.operator.OperatorUser",
   "Organization": "app.models.organization.Organization",

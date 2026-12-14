@@ -37,7 +37,7 @@ AequorOS connects to it through the same public API any other software would use
 
 | Path | What it is | Port (local) |
 | --- | --- | --- |
-| `api/` | FastAPI service: institution API (`/v1`), supervisor API (`/portal/api`), OAuth token endpoint, dev identity provider (local only) | 8200 |
+| `api/` | FastAPI service: institution API (`/v1`), supervisor API (`/portal/api`), OAuth token endpoint, the supervisors' identity provider (`/idp`) | 8200 |
 | `portal/` | Next.js supervisor portal for BoG staff (the approved design) | 3100 |
 | `contract/` | The specification (`SPEC.md`) and the OpenAPI documents exported from `api/` | — |
 
@@ -105,9 +105,16 @@ service; the gateway needs no change for that.
 The portal performs the OIDC authorization-code flow with PKCE against BoG's
 identity provider and calls the supervisor API with the ID token as a Bearer
 token. The API validates it against the provider's JWKS (`GATEWAY_OIDC_ISSUER`,
-audience `GATEWAY_OIDC_AUDIENCE`) and maps the `groups` claim to roles. No staff
-password is ever held. In `local|test`, the API serves a development provider at
-`/dev/oidc` with synthetic staff (refused in any other environment).
+audience `GATEWAY_OIDC_AUDIENCE`) and maps the `groups` claim to roles. With BoG's
+provider federated, the gateway holds no staff password.
+
+Until it is, the API is its own provider at `/idp`. Passwords are kept as Argon2id hashes,
+and every sign-in needs a second factor: a TOTP code (RFC 6238) or a single-use recovery
+code. No authorization code is issued before it is checked; a code is accepted once;
+wrong codes count towards the same lockout as wrong passwords. Authenticator secrets are
+encrypted at rest and bound to their account, recovery codes are stored hashed. `amr`
+holds `mfa` only when a code was checked, and the supervisor API refuses a token of `/idp`
+without it. Only `local` and `test` can relax this.
 
 | Group | Role | Can |
 | --- | --- | --- |
@@ -135,15 +142,21 @@ with `actor_type: "operator"`.
 
 ## Keys
 
-Two gateway keys, both ES256, loaded through a `KeyProvider` interface
-(`local` file provider for `local|test|sandbox`; a cloud KMS/HSM provider for
-production, keys held in BoG's key service):
+ES256 keys behind a `KeyProvider` interface with two stores: files (`local`, `test`,
+`sandbox`) and an OpenBao/Vault Transit engine (any environment, the only one `production`
+accepts). In Transit the private keys cannot be exported, the gateway gets signatures
+only, and it verifies each before using it. The client-certificate CA and the encryption
+key for authenticator secrets live in the same store. If it is unavailable the gateway
+fails closed: not ready, and nothing that needs a signature or an audit entry happens.
+What makes Transit hardware-backed is the OpenBao server's seal (`deploy/README.md`).
 
 - **receipt key** — signs receipts and access tokens; published in the JWKS.
 - **audit key** — signs audit chain entries.
+- **sign-in key** — signs the ID tokens of `/idp`, when it is the provider.
 
 Key ids (`kid`) are stable strings such as `gateway-receipt-2026-q4`. Rotation adds
-a new key to the JWKS before use and keeps the old one published for verification.
+a new key to the JWKS before use and keeps the old one published for verification. The
+public halves of keys from an earlier store are kept in `GATEWAY_RETIRED_KEYS_FILE`.
 
 ## Evidence: the audit chain
 
@@ -179,7 +192,8 @@ its decisions; the payload, manifest, signature, digests and receipt never chang
 `institutions`, `institution_contacts`, `api_clients`, `signing_keys`,
 `return_definitions`, `return_versions`, `return_version_approvals`, `obligations`,
 `submissions`, `receipts`, `queries`, `query_messages`, `supervisory_notes`,
-`staff_users`, `operator_access_requests`, `audit_entries`. Column-level detail is
+`staff_users`, `staff_accounts`, `staff_authenticators`, `staff_recovery_codes`,
+`operator_access_requests`, `audit_entries`. Column-level detail is
 the API's to own; the response shapes in `contract/SPEC.md` are the contract.
 
 ## Environments

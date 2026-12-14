@@ -17,8 +17,8 @@ export default function ImpersonationBanner() {
 
   if (!active) return null;
 
-  // Both modes are read-only this wave; break-glass (emergency, no tenant
-  // consent) gets the alarming red treatment, routine consent gets amber.
+  // Break-glass (emergency, no tenant consent) gets the alarming red treatment,
+  // routine consent gets amber; the text says whether changes are allowed.
   const breakGlass = active.mode === "break_glass";
 
   async function end() {
@@ -51,8 +51,9 @@ export default function ImpersonationBanner() {
         <Eye size={14} className="shrink-0" aria-hidden />
       )}
       <span className="font-medium">
-        Inspecting <span className="font-mono">{active.organization_id}</span> ·
-        read-only · {breakGlass ? "break-glass" : "consent"}
+        Inspecting <span className="font-mono">{active.organization_id}</span> ·{" "}
+        {active.read_only ? "read-only" : "changes allowed"} ·{" "}
+        {breakGlass ? "break-glass" : "consent"}
       </span>
       <span className="text-slate">
         {active.reason ? `“${active.reason}” · ` : ""}ends{" "}

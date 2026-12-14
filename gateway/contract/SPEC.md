@@ -222,7 +222,9 @@ type InstitutionQuery = {
 `institution_mismatch`, `return_unknown`,
 `return_version_not_applicable`, `schema_invalid` (with `issues`),
 `duplicate_submission`, `supersedes_not_current`, `amendment_reason_required`,
-`not_found`, `forbidden`, `rate_limited`, `conflict`.
+`not_found`, `forbidden`, `rate_limited`, `conflict`, `service_unavailable` (503 with
+`Retry-After`: the gateway could not sign, nothing was recorded, retry with the same
+`Idempotency-Key`).
 
 ## Part 2 — Return content and rules
 
@@ -386,15 +388,19 @@ type SubmissionRow = {
 - `POST /portal/api/access/requests/{number}/approve` `{ duration_minutes: 30 | 60 | 120 }` → `204`
 - `POST /portal/api/access/requests/{number}/deny` `{ reason: string }` → `204`
 
-## Part 4 — Development identity provider (`local|test` only)
+## Part 4 — The gateway's own identity provider (`/idp`)
 
-`/dev/oidc/.well-known/openid-configuration`, `/dev/oidc/authorize` (a page listing
-the synthetic staff to sign in as), `/dev/oidc/token`, `/dev/oidc/jwks`. ID token
-claims: `sub`, `name`, `email`, `groups`. Synthetic staff: Kofi Owusu
-(`srg-senior-supervisors`), Akosua Boateng (`srg-supervisors`), Esi Asante
-(`srg-returns-policy`), Michael Adjei (`srg-returns-policy`,
-`srg-access-approvers`), Internal Audit (`srg-internal-audit`). Any other
-environment returns `404` for every `/dev/*` path.
+Served unless an external provider is federated (`GATEWAY_OIDC_ISSUER`), in every
+environment: `/idp/.well-known/openid-configuration`, `/idp/authorize`,
+`/idp/second-step`, `/idp/token`, `/idp/jwks`. Authorization code with S256 PKCE, public
+client. Accounts are created with `python -m app.idp`; there is no self-registration.
+
+`/idp/authorize` checks the password and issues no code; `/idp/second-step` sets up or
+checks the authenticator (TOTP, RFC 6238, or a single-use recovery code) and then does.
+ID token claims: `sub`, `name`, `given_name`, `family_name`, `email`, `groups`, `nonce`
+and `amr` (`["pwd", "mfa"]`; `mfa` only when a code was checked). The supervisor API
+answers `401 unauthenticated` to a token of this provider without `mfa`. Only `local` and
+`test` can relax that.
 
 ## Part 5 — Operator API (`/ops/api`, the channel operator's machine client only)
 

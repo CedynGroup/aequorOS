@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from app.core.clock import add_business_days, is_business_day
 from app.core.settings import Settings
 from app.db.models import Institution, Obligation, ReturnDefinition, ReturnVersion, Submission
-from app.returns.service import published_versions
+from app.returns.service import versions_by_definition
 
 ObligationStatus = Literal["not_due", "due", "filed", "filed_late", "overdue"]
 CellState = Literal["on_time", "late", "outstanding", "not_due"]
@@ -260,8 +260,9 @@ def compute_obligations(
         else {}
     )
     rows: list[ObligationRow] = []
+    versions_of = versions_by_definition(session, definitions)
     for definition in definitions:
-        versions = published_versions(session, definition.id)
+        versions = [v for v in versions_of[definition.id] if v.status == "published"]
         if not versions:
             continue
         for reporting_date in reporting_dates(definition.cadence, start, end):

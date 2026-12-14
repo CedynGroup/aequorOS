@@ -91,6 +91,7 @@ AUDITED_WITHOUT_A_TENANT_TO_INSPECT: dict[tuple[str, str], str] = {
 }
 
 _MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+_READ_GATE = "require_active_inspection("
 
 #: Reads of the staff plane's own records, not of a tenant. They filter on a
 #: tenant name without reading tenant data, so neither the session gate nor an
@@ -146,10 +147,13 @@ def test_every_tenant_naming_route_passes_the_inspector_gate() -> None:
         if (method, path) in UNGATED_BY_DESIGN:
             continue
         source = inspect.getsource(route.endpoint)
-        if "require_active_inspection(" not in source:
-            offenders.append(f"{method} {path} ({route.endpoint.__qualname__})")
+        # A write needs a session opened for changes; the plain gate admits a
+        # read-only one, so a mutation that calls only that gate is an offender.
+        gate = "require_change_session(" if method in _MUTATING_METHODS else _READ_GATE
+        if gate not in source:
+            offenders.append(f"{method} {path} ({route.endpoint.__qualname__}) needs {gate[:-1]}")
     assert offenders == [], (
-        "operator routes name a tenant but never call require_active_inspection — "
+        "operator routes name a tenant without the inspection gate their method needs — "
         "gate them, or add a reasoned entry to UNGATED_BY_DESIGN: " + str(offenders)
     )
 

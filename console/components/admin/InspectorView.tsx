@@ -8,6 +8,7 @@ import {
   listInspectorSessions,
   listTenants,
   startInspectorSession,
+  type InspectorAccess,
   type InspectorMode,
   type InspectorSession,
 } from "@/lib/api";
@@ -50,6 +51,7 @@ interface StartForm {
   reason: string;
   support_reference: string;
   mode: InspectorMode;
+  access: InspectorAccess;
   ttl_minutes: number;
 }
 
@@ -59,6 +61,7 @@ const BLANK_FORM: StartForm = {
   reason: "",
   support_reference: "",
   mode: "consent",
+  access: "read_only",
   ttl_minutes: 30,
 };
 
@@ -171,6 +174,7 @@ export default function InspectorView() {
       reason: form.reason.trim(),
       support_reference: form.support_reference.trim(),
       mode: form.mode,
+      access: form.access,
       ttl_minutes: form.ttl_minutes,
     });
   }
@@ -220,6 +224,12 @@ export default function InspectorView() {
         ) : (
           <StatusPill tone="approaching">consent</StatusPill>
         ),
+    },
+    {
+      key: "access",
+      header: "Access",
+      render: (s) =>
+        s.read_only ? <Chip>read-only</Chip> : <Chip tone="warn">changes</Chip>,
     },
     {
       key: "state",
@@ -330,11 +340,11 @@ export default function InspectorView() {
         <Eye size={18} className="mt-0.5 shrink-0 text-action" aria-hidden />
         <div className="text-caption text-navy">
           <p className="font-medium">
-            Read-only, audited, time-boxed inspection.
+            Audited, time-boxed inspection.
           </p>
           <p className="mt-0.5 text-slate">
-            Inspection lets staff view a tenant&rsquo;s data to diagnose an
-            issue. It does <strong>not</strong> sign you in as a tenant user and
+            A session is read-only unless it is opened to make changes, and then
+            only to the one bank it names. It does <strong>not</strong> sign you in as a tenant user and
             is not act-as-user. Every session is recorded in the operator audit
             log, carries a required reason, and self-expires. While one is
             active, an un-dismissable banner shows across the console until you
@@ -371,8 +381,7 @@ export default function InspectorView() {
           <span className="inline-flex items-center gap-1.5">
             Inspection sessions
             <InfoTip label="About inspection sessions" width="w-80">
-              All inspection is read-only. Consent sessions view tenant data
-              with the tenant&apos;s knowledge; break-glass is emergency access
+              Consent sessions run with the tenant&apos;s knowledge; break-glass is emergency access
               without consent and requires the operator_admin role — the API
               returns 403 otherwise, surfaced here. Sessions expire
               automatically when their duration ends; state is derived from the
@@ -558,6 +567,31 @@ export default function InspectorView() {
               }
               placeholder="Ticket or incident reference"
             />
+          </Field>
+
+          <Field
+            label="Access"
+            required
+            htmlFor="insp-access"
+            hint={
+              form.access === "changes"
+                ? "Allows staff changes to this bank only. Every change is recorded."
+                : "Look only. Nothing can be changed."
+            }
+          >
+            <Select
+              id="insp-access"
+              value={form.access}
+              onChange={(e) =>
+                setForm((f) => ({
+                  ...f,
+                  access: e.target.value as InspectorAccess,
+                }))
+              }
+            >
+              <option value="read_only">Read-only</option>
+              <option value="changes">Make changes to this bank</option>
+            </Select>
           </Field>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

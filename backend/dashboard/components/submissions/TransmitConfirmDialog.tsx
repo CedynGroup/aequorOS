@@ -34,6 +34,7 @@ import {
   ROLE_COPY,
   TONE_CLASS,
   filingSetCount,
+  roleLabel,
   signedCell,
   sizeCell,
   type TransmitPreview,
@@ -155,8 +156,8 @@ export default function TransmitConfirmDialog({
                 ? `${figures.toLocaleString("en-US")} figures from this version`
                 : "The figures of this version"}
               , signed with {preview.institutionName}&rsquo;s own filing key. The
-              gateway receives the figures, not files; the files below stay with
-              this filing in AequorOS as the record of what was approved.
+              PDF, Excel and CSV copies below are sent with them, and the signature
+              covers those files too.
             </p>
           )}
 
@@ -202,7 +203,7 @@ export default function TransmitConfirmDialog({
                       {entry.filename}
                     </td>
                     <td className={`py-2 pr-3 ${TONE_CLASS[role.tone]}`}>
-                      {role.label}
+                      {roleLabel(entry)}
                     </td>
                     <td className={`py-2 pr-3 ${TONE_CLASS[signed.tone]}`}>
                       {signed.text}

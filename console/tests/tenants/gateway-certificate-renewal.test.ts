@@ -28,7 +28,6 @@ import {
   certificateState,
   isCancellable,
   isUnfinished,
-  scheduledCheckRunning,
 } from "../../lib/gateway-renewal";
 
 // Compiled to console/.test-out/tests/tenants, so the console root is three up.
@@ -41,6 +40,7 @@ function enrolment(
   return {
     bank_id: "BK-SAMP0001",
     enrolled: true,
+    state: "active",
     institution_code: "0160",
     environment: "production",
     client_id: "sbl-prod-01",
@@ -164,24 +164,6 @@ test("only a renewal that has not switched the bank over can be cancelled", () =
   );
   assert.equal(isCancellable(renewal()), false);
   assert.equal(isCancellable(null), false);
-});
-
-test("the scheduled check counts as running only on recent evidence", () => {
-  assert.equal(scheduledCheckRunning(enrolment(), NOW), false);
-  assert.equal(
-    scheduledCheckRunning(
-      enrolment({ last_renewal_check_at: "2026-11-22T06:00:00Z" }),
-      NOW,
-    ),
-    true,
-  );
-  assert.equal(
-    scheduledCheckRunning(
-      enrolment({ last_renewal_check_at: "2026-11-18T06:00:00Z" }),
-      NOW,
-    ),
-    false,
-  );
 });
 
 // ---------------------------------------------------------------------------

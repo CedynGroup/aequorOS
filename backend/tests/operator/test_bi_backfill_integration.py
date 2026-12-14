@@ -260,7 +260,9 @@ def test_backfill_may_start_again_once_the_previous_chain_finished(
 
 
 @pytest.mark.usefixtures("bi_enqueue_on")
-def test_backfill_unknown_bank_is_404(operator_client: TestClient, operator_db: Session) -> None:
+def test_backfill_refuses_an_unknown_bank(
+    operator_client: TestClient, operator_db: Session
+) -> None:
     organization_id, _bank = _provision(operator_client)
     start_inspection(operator_client, organization_id)
     response = operator_client.post(
@@ -268,14 +270,14 @@ def test_backfill_unknown_bank_is_404(operator_client: TestClient, operator_db: 
         json=_body("BK-NOPE0001"),
         headers=operator_headers(),
     )
-    assert response.status_code == 404, response.text
+    assert response.status_code == 403, response.text
     assert _backfill_jobs(operator_db, organization_id) == []
     assert _audit_rows(operator_db) == []
 
 
 @pytest.mark.usefixtures("bi_enqueue_on")
-def test_backfill_foreign_bank_is_404(operator_client: TestClient, operator_db: Session) -> None:
-    """A sibling tenant's bank does not exist from inside this tenant's session."""
+def test_backfill_refuses_a_foreign_bank(operator_client: TestClient, operator_db: Session) -> None:
+    """A sibling tenant's bank is outside this tenant's session."""
     _org_a, bank_a = _provision(operator_client)
     org_b, _bank_b = _provision(
         operator_client,
@@ -287,7 +289,7 @@ def test_backfill_foreign_bank_is_404(operator_client: TestClient, operator_db: 
     response = operator_client.post(
         f"{BASE}/{org_b}/bi/backfill", json=_body(bank_a), headers=operator_headers()
     )
-    assert response.status_code == 404, response.text
+    assert response.status_code == 403, response.text
     assert _backfill_jobs(operator_db, org_b) == []
     assert _audit_rows(operator_db) == []
 

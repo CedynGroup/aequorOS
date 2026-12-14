@@ -25,7 +25,7 @@ from sqlalchemy import (
 from sqlalchemy import text as sql_text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.db.base import Base, TimestampMixin, UuidV4PrimaryKeyMixin, utc_now
+from app.db.base import Base, TableArgs, TimestampMixin, UuidV4PrimaryKeyMixin, utc_now
 
 #: ``system`` is the staff plane acting on its own schedule (the gateway certificate
 #: check): no person signed in, so the row names the job instead of a staff member.
@@ -43,9 +43,19 @@ OPERATOR_ROLE_RANK: dict[str, int] = {role: rank for rank, role in enumerate(OPE
 TENANT_STORAGE_PROVIDERS: tuple[str, ...] = ("minio", "aws")
 #: Tenant-inspector session modes. ``consent`` is the routine path (the tenant
 #: asked for support); ``break_glass`` is the emergency, admin-gated path. Both
-#: are READ-ONLY session tracking this wave — the row + audit + UI banner are the
-#: control; no act-as-user token is ever minted.
+#: say why staff are there; whether they may change anything is ``read_only``, which
+#: every staff write enforces. No act-as-user token is ever minted.
 OPERATOR_INSPECTOR_MODES: tuple[str, ...] = ("consent", "break_glass")
+
+#: Changes to who may file through the reporting gateway. Each needs two people.
+GATEWAY_CHANGE_KINDS: tuple[str, ...] = (
+    "bank_enrolment",
+    "institution_enrolment",
+    "client_issue",
+    "signing_key",
+    "go_live",
+)
+GATEWAY_CHANGE_STATUSES: tuple[str, ...] = ("pending", "approved", "declined", "withdrawn")
 
 
 def _values(values: tuple[str, ...]) -> str:
@@ -162,15 +172,15 @@ class TenantStorage(UuidV4PrimaryKeyMixin, TimestampMixin, Base):
 
 
 class OperatorInspectorSession(UuidV4PrimaryKeyMixin, Base):
-    """One READ-ONLY tenant-inspector session (staff_UI.md tenant inspector).
+    """One tenant-inspector session (staff_UI.md tenant inspector).
 
     Append-only session TRACKING, not an access grant: opening a session mints
     NO tenant token and no act-as-user claim — the console renders tenant data
     through the operator read endpoints, and this row (plus its
     ``operator_audit_log`` entries and the UI banner) is the diligence control
     that says WHO looked at WHICH tenant, WHEN, WHY, and under which mode. True
-    act-as-user sign-in is deliberately out of scope (separate security review),
-    so ``read_only`` is always true this wave.
+    act-as-user sign-in is deliberately out of scope (separate security review).
+    ``read_only`` is enforced: a staff write needs a session opened for changes.
 
     ``bank_id`` names the institution the session examines. The act-as-examiner
     token inherits it as its ``bank`` claim, and a cited register read requires
@@ -224,3 +234,75 @@ class OperatorInspectorSession(UuidV4PrimaryKeyMixin, Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     ended_by: Mapped[str | None] = mapped_column(String(320), nullable=True)
+
+
+class OperatorGatewayChangeRequest(UuidV4PrimaryKeyMixin, Base):
+    """One change to the reporting gateway, asked for by one person and decided by another.
+
+    Who may file returns to the regulator is decided here, so no single member of
+    staff can do it: the row holds exactly what was asked for, the gateway is called
+    only on approval, and the database itself refuses an approval by the requester.
+    The content is never edited; a different change is a new request.
+
+    ``approved`` with no ``completed_at`` is an approval being carried out. Holds
+    public material only (certificate requests and public keys), never a private key.
+
+    GLOBAL table, deliberately NOT RLS-forced (the operator-control-plane precedent).
+    Rows are kept: Postgres refuses DELETE and TRUNCATE.
+    """
+
+    __tablename__ = "operator_gateway_change_requests"
+    __table_args__: TableArgs = (
+        CheckConstraint(
+            f"kind IN ({_values(GATEWAY_CHANGE_KINDS)})",
+            name="ck_operator_gateway_change_requests_kind",
+        ),
+        CheckConstraint(
+            f"status IN ({_values(GATEWAY_CHANGE_STATUSES)})",
+            name="ck_operator_gateway_change_requests_status",
+        ),
+        CheckConstraint(
+            "status <> 'approved' OR "
+            "(decided_by IS NOT NULL AND lower(decided_by) <> lower(requested_by))",
+            name="ck_operator_gateway_change_requests_two_people",
+        ),
+        CheckConstraint(
+            "(kind = 'bank_enrolment') = (bank_id IS NOT NULL)",
+            name="ck_operator_gateway_change_requests_bank",
+        ),
+        CheckConstraint(
+            "(organization_id IS NULL) = (bank_id IS NULL)",
+            name="ck_operator_gateway_change_requests_org",
+        ),
+        Index(
+            "uq_operator_gateway_change_requests_pending",
+            "kind",
+            "institution_code",
+            unique=True,
+            postgresql_where=sql_text("status = 'pending'"),
+            sqlite_where=sql_text("status = 'pending'"),
+        ),
+        Index("ix_operator_gateway_change_requests_requested_at", "requested_at"),
+        Index("ix_operator_gateway_change_requests_bank", "bank_id", "requested_at"),
+    )
+
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    institution_code: Mapped[str] = mapped_column(String(4), nullable=False)
+    organization_id: Mapped[str | None] = mapped_column(
+        String(16), ForeignKey("organizations.id"), nullable=True
+    )
+    bank_id: Mapped[str | None] = mapped_column(String(16), ForeignKey("banks.id"), nullable=True)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    reason: Mapped[str] = mapped_column(String(500), nullable=False)
+    requested_by: Mapped[str] = mapped_column(String(320), nullable=False)
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    decided_by: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decision_note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: What the gateway answered, when staff must hand it on (an issued certificate).
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    #: Why the last attempt to carry out an approval failed, in words.
+    last_error: Mapped[str | None] = mapped_column(String(500), nullable=True)

@@ -13,10 +13,6 @@ import type {
 
 export type RenewalTone = "ok" | "warn" | "crit" | "accent" | "neutral";
 
-const MS_PER_DAY = 86_400_000;
-/** A scheduled check older than this is not evidence that it is running. */
-export const CHECK_FRESH_DAYS = 3;
-
 /** The last renewal's outcome, in words. */
 export const RENEWAL_STATUS: Record<
   GatewayRenewalStatus,
@@ -81,17 +77,5 @@ export function isCancellable(
   return (
     (renewal?.status === "failed" || renewal?.status === "in_progress") &&
     (renewal.stage === "key_prepared" || renewal.stage === "client_issued")
-  );
-}
-
-/** Whether the staff plane's scheduled check has looked at this bank recently. */
-export function scheduledCheckRunning(
-  enrolment: ReportingGatewayEnrolment,
-  now: number,
-): boolean {
-  if (!enrolment.last_renewal_check_at) return false;
-  return (
-    now - Date.parse(enrolment.last_renewal_check_at) <=
-    CHECK_FRESH_DAYS * MS_PER_DAY
   );
 }

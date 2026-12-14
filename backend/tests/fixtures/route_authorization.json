@@ -459,6 +459,12 @@
         {
           "application": "operator",
           "method": "GET",
+          "path": "/operator/v1/reporting-gateway/change-requests",
+          "endpoint": "app.operator.api.reporting_gateway_changes:list_reporting_gateway_changes"
+        },
+        {
+          "application": "operator",
+          "method": "GET",
           "path": "/operator/v1/tenants/{org_id}/banks/{bank_id}/encryption-key",
           "endpoint": "app.operator.api.bank_encryption:get_bank_encryption_key"
         },
@@ -467,12 +473,6 @@
           "method": "GET",
           "path": "/operator/v1/tenants/{org_id}/banks/{bank_id}/encryption-key/reencrypt",
           "endpoint": "app.operator.api.bank_encryption:get_bank_reencryption"
-        },
-        {
-          "application": "operator",
-          "method": "GET",
-          "path": "/operator/v1/tenants/{org_id}/banks/{bank_id}/reporting-gateway",
-          "endpoint": "app.operator.api.reporting_gateway:get_reporting_gateway_enrolment"
         },
         {
           "application": "operator",
@@ -497,6 +497,12 @@
           "method": "POST",
           "path": "/operator/v1/operators/{email}/reset-password",
           "endpoint": "app.operator.features.operators:reset_operator_password"
+        },
+        {
+          "application": "operator",
+          "method": "POST",
+          "path": "/operator/v1/reporting-gateway/change-requests/{request_id}/decline",
+          "endpoint": "app.operator.api.reporting_gateway_changes:decline_reporting_gateway_change"
         },
         {
           "application": "operator",
@@ -6558,27 +6564,27 @@
         },
         {
           "application": "operator",
-          "method": "POST",
-          "path": "/operator/v1/reporting-gateway/institutions",
-          "endpoint": "app.operator.api.reporting_gateway_institutions:enrol_reporting_gateway_institution"
+          "method": "GET",
+          "path": "/operator/v1/tenants/{org_id}/banks/{bank_id}/reporting-gateway",
+          "endpoint": "app.operator.api.reporting_gateway:get_reporting_gateway_enrolment"
         },
         {
           "application": "operator",
           "method": "POST",
-          "path": "/operator/v1/reporting-gateway/institutions/{code}/clients",
-          "endpoint": "app.operator.api.reporting_gateway_institutions:issue_reporting_gateway_client"
+          "path": "/operator/v1/reporting-gateway/change-requests",
+          "endpoint": "app.operator.api.reporting_gateway_changes:request_reporting_gateway_change"
+        },
+        {
+          "application": "operator",
+          "method": "POST",
+          "path": "/operator/v1/reporting-gateway/change-requests/{request_id}/approve",
+          "endpoint": "app.operator.api.reporting_gateway_changes:approve_reporting_gateway_change"
         },
         {
           "application": "operator",
           "method": "POST",
           "path": "/operator/v1/reporting-gateway/institutions/{code}/clients/{client_id}/revoke",
           "endpoint": "app.operator.api.reporting_gateway_institutions:revoke_reporting_gateway_client"
-        },
-        {
-          "application": "operator",
-          "method": "POST",
-          "path": "/operator/v1/reporting-gateway/institutions/{code}/signing-keys",
-          "endpoint": "app.operator.api.reporting_gateway_institutions:register_reporting_gateway_signing_key"
         },
         {
           "application": "operator",
@@ -6607,8 +6613,26 @@
         {
           "application": "operator",
           "method": "POST",
-          "path": "/operator/v1/tenants/{org_id}/banks/{bank_id}/reporting-gateway/enrolment",
-          "endpoint": "app.operator.api.reporting_gateway:enrol_bank_on_reporting_gateway"
+          "path": "/operator/v1/tenants/{org_id}/banks/{bank_id}/reporting-gateway/connection-test",
+          "endpoint": "app.operator.api.reporting_gateway:test_reporting_gateway_connection"
+        },
+        {
+          "application": "operator",
+          "method": "POST",
+          "path": "/operator/v1/tenants/{org_id}/banks/{bank_id}/reporting-gateway/enrolment-requests",
+          "endpoint": "app.operator.api.reporting_gateway:request_reporting_gateway_enrolment"
+        },
+        {
+          "application": "operator",
+          "method": "POST",
+          "path": "/operator/v1/tenants/{org_id}/banks/{bank_id}/reporting-gateway/enrolment-requests/{request_id}/approve",
+          "endpoint": "app.operator.api.reporting_gateway:approve_reporting_gateway_enrolment"
+        },
+        {
+          "application": "operator",
+          "method": "POST",
+          "path": "/operator/v1/tenants/{org_id}/banks/{bank_id}/reporting-gateway/enrolment-requests/{request_id}/decline",
+          "endpoint": "app.operator.api.reporting_gateway:decline_reporting_gateway_enrolment"
         }
       ]
     },

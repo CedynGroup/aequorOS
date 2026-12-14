@@ -1,28 +1,32 @@
 """The gateway's own OpenID provider for supervisors (``/idp``, SPEC Part 4).
 
 Authorization code flow with S256 PKCE for the portal, a public client: the portal
-redirects here, the supervisor signs in with their email and password, and the portal
-exchanges the code for an ID token signed with the provider key. The portal never sees
-a password. Mounted only when no external provider is federated
+redirects here, the supervisor signs in with their email, password and authenticator code,
+and the portal exchanges the authorization code for an ID token signed with the provider
+key. The portal never sees a password. Mounted only when no external provider is federated
 (``Settings.uses_builtin_idp``).
 
-The sign-in form carries a double-submit token (a random value in an HttpOnly cookie and
-the form), so a page elsewhere cannot sign a supervisor into an account of its choosing.
+Two steps. ``/authorize`` checks the password and issues nothing: it starts a pending
+sign-in, held on the server and reached only through a random token in this browser's
+cookie. ``/second-step`` sets up or checks the authenticator and only then issues the
+authorization code.
+
+Every form carries a double-submit or server-held token, so a page elsewhere cannot sign a
+supervisor into an account of its choosing.
 """
 
 from __future__ import annotations
 
 import hashlib
-import html
+import logging
 import secrets
-import threading
 import time
-from dataclasses import dataclass
+from datetime import timedelta
 from typing import Annotated
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Cookie, Form, Query, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 
 from app.core.clock import utc
@@ -30,47 +34,23 @@ from app.core.context import AppContext, app_state, get_ctx
 from app.core.encoding import b64url_encode
 from app.core.errors import ApiError
 from app.db.models import StaffAccount
-from app.idp.accounts import SignInResult, sign_in
+from app.idp import pages, second_factor
+from app.idp.accounts import SignInResult, check_password, complete_sign_in
+from app.idp.state import AuthorizeRequest, IdpState, PendingCode, PendingSignIn
 from app.idp.tokens import ID_TOKEN_SECONDS, AccountIdentity, mint_id_token
-from app.keys.provider import jwks_document
+from app.idp.totp import matching_step, new_secret
+from app.keys.provider import KeyConfigurationError, jwks_document
 
 router = APIRouter(prefix="/idp", include_in_schema=False)
+_log = logging.getLogger("srg.idp")
 
 CODE_TTL_SECONDS = 120
 CSRF_COOKIE = "aequoros_idp_csrf"
-
-
-@dataclass(frozen=True)
-class PendingCode:
-    subject: str
-    client_id: str
-    redirect_uri: str
-    code_challenge: str
-    nonce: str | None
-    expires: float
-
-
-class IdpState:
-    """Authorization codes awaiting exchange: single use, two minutes."""
-
-    def __init__(self) -> None:
-        self._lock: threading.Lock = threading.Lock()
-        self._codes: dict[str, PendingCode] = {}
-
-    def issue(self, pending: PendingCode) -> str:
-        code = secrets.token_urlsafe(24)
-        with self._lock:
-            now = time.monotonic()
-            self._codes = {k: v for k, v in self._codes.items() if v.expires > now}
-            self._codes[code] = pending
-        return code
-
-    def redeem(self, code: str) -> PendingCode | None:
-        with self._lock:
-            pending = self._codes.pop(code, None)
-        if pending is None or pending.expires < time.monotonic():
-            return None
-        return pending
+STEP_COOKIE = "aequoros_idp_step"
+#: Time to enter a code; and to install an app, scan and confirm, or save recovery codes.
+VERIFY_MINUTES = 5
+SET_UP_MINUTES = 15
+MAX_SET_UP_FAILURES = 10
 
 
 def _state(request: Request) -> IdpState:
@@ -83,7 +63,7 @@ def _state(request: Request) -> IdpState:
 def _check_client(ctx: AppContext, client_id: str, redirect_uri: str) -> None:
     if client_id != ctx.settings.oidc_audience:
         raise ApiError("invalid_request", "Unknown client_id.")
-    if not any(redirect_uri.startswith(prefix) for prefix in ctx.settings.redirect_prefixes()):
+    if not ctx.settings.allows_redirect(redirect_uri):
         raise ApiError("invalid_request", "redirect_uri is not registered with this provider.")
 
 
@@ -121,78 +101,31 @@ def jwks(request: Request) -> JSONResponse:
     return JSONResponse(jwks_document(get_ctx(request).keys.public_keys("devidp")))
 
 
-_STYLE = """
-*{box-sizing:border-box}
-body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;background:#F4F6F8;
-color:#0E1726;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:48px 16px}
-main{width:100%;max-width:420px;background:#FFFFFF;border:1px solid #DDE2E8;border-radius:14px;
-padding:36px 32px;display:flex;flex-direction:column;gap:22px}
-.brand{display:flex;align-items:center;gap:12px}
-.mark{width:40px;height:40px;border-radius:9px;background:#2B54D6;color:#fff;font-weight:700;
-display:flex;align-items:center;justify-content:center;font-size:18px}
-.brand strong{display:block;font-size:15px}.brand span{font-size:13px;color:#5B6676}
-h1{font-size:24px;font-weight:600;margin:0}
-p{margin:0;font-size:14px;line-height:1.5;color:#4B5565}
-form{display:flex;flex-direction:column;gap:16px}
-label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:#344054}
-input[type=email],input[type=password]{min-height:44px;border:1px solid #C9D1DB;border-radius:8px;
-padding:0 12px;font:inherit;font-size:15px;color:#0E1726;background:#fff}
-input:focus{outline:2px solid #1F4FD1;outline-offset:1px;border-color:#1F4FD1}
-button{min-height:48px;border:0;border-radius:8px;background:#1F4FD1;color:#fff;font:inherit;
-font-size:15px;font-weight:600;cursor:pointer}
-button:hover,button:focus{background:#1A43B3}
-.alert{border-radius:8px;background:#FDECEC;color:#B42318;padding:12px 14px;font-size:14px;font-weight:500}
-.fine{font-size:12px;color:#5B6676;border-top:1px solid #EEF1F4;padding-top:16px}
-"""
-
-
-def _page(hidden: dict[str, str], csrf: str, *, email: str = "", error: str | None = None) -> str:
-    fields = "".join(
-        f'<input type="hidden" name="{html.escape(k)}" value="{html.escape(v)}">'
-        for k, v in hidden.items()
+def _set_cookie(ctx: AppContext, response: Response, name: str, value: str, age: int) -> None:
+    response.set_cookie(
+        name,
+        value,
+        max_age=age,
+        httponly=True,
+        secure=ctx.settings.secure_cookies,
+        samesite="lax",
+        path="/idp",
     )
-    alert = f'<p class="alert" role="alert">{html.escape(error)}</p>' if error else ""
-    return f"""<!doctype html><html lang="en-GB"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex,nofollow">
-<title>Sign in · AequorOS Portal</title><style>{_STYLE}</style></head><body><main>
-<div class="brand"><div class="mark" aria-hidden="true">A</div>
-<div><strong>AequorOS Portal</strong><span>Banking Supervision</span></div></div>
-<div><h1>Sign in</h1></div>
-{alert}
-<form method="post" action="authorize" autocomplete="on">{fields}
-<input type="hidden" name="csrf" value="{html.escape(csrf)}">
-<label>Email<input type="email" name="email" value="{html.escape(email)}" required
-autocomplete="username" autofocus maxlength="200"></label>
-<label>Password<input type="password" name="password" required
-autocomplete="current-password" maxlength="1024"></label>
-<button type="submit">Sign in</button>
-</form>
-<p class="fine">Restricted system. Every sign-in and action is recorded in a tamper-evident
-audit log.</p>
-</main></body></html>"""
 
 
-def _origin(uri: str) -> str:
-    parts = urlsplit(uri)
-    return f"{parts.scheme}://{parts.netloc}"
-
-
-def _render(
-    hidden: dict[str, str], *, email: str = "", error: str | None = None, status: int = 200
+def _password_page(
+    ctx: AppContext,
+    hidden: dict[str, str],
+    *,
+    email: str = "",
+    error: str | None = None,
+    status: int = 200,
 ) -> HTMLResponse:
     csrf = secrets.token_urlsafe(24)
-    response = HTMLResponse(_page(hidden, csrf, email=email, error=error), status_code=status)
-    response.headers["Cache-Control"] = "no-store"
-    response.headers["X-Frame-Options"] = "DENY"
-    # A form's redirect is held to form-action as well, so the registered return origin
-    # (already checked against the provider's redirect prefixes) is admitted beside 'self'.
-    response.headers["Content-Security-Policy"] = (
-        "default-src 'none'; style-src 'unsafe-inline'; "
-        f"form-action 'self' {_origin(hidden['redirect_uri'])}; "
-        "frame-ancestors 'none'; base-uri 'none'"
+    response = pages.password_page(
+        {**hidden, "csrf": csrf}, email=email, error=error, status=status
     )
-    response.set_cookie(CSRF_COOKIE, csrf, max_age=1800, httponly=True, samesite="lax", path="/idp")
+    _set_cookie(ctx, response, CSRF_COOKIE, csrf, 1800)
     return response
 
 
@@ -212,7 +145,8 @@ def authorize_page(
     _check_client(ctx, client_id, redirect_uri)
     if response_type != "code" or code_challenge_method != "S256" or not code_challenge:
         raise ApiError("invalid_request", "Only response_type=code with S256 PKCE is supported.")
-    return _render(
+    return _password_page(
+        ctx,
         {
             "client_id": client_id,
             "redirect_uri": redirect_uri,
@@ -220,22 +154,29 @@ def authorize_page(
             "state": state,
             "nonce": nonce,
             "scope": scope,
-        }
+        },
     )
 
 
 def _refusal(result: SignInResult) -> str:
     """What the supervisor is told. Read inside the session: it touches the account."""
     if result.outcome == "locked" and result.account is not None:
-        until = result.account.locked_until
-        when = f" after {utc(until):%H:%M} GMT" if until is not None else " later"
-        return (
-            "This account is locked after repeated failed sign-ins. Try again"
-            f"{when}, or ask your administrator to unlock it."
-        )
+        return _locked_message(result.account)
     if result.outcome == "disabled":
         return "This account is disabled. Ask your administrator."
     return "The email or password is incorrect."
+
+
+def _locked_message(account: StaffAccount) -> str:
+    until = account.locked_until
+    when = f" after {utc(until):%H:%M} GMT" if until is not None else " later"
+    return (
+        "This account is locked after repeated failed sign-ins. Try again"
+        f"{when}, or ask your administrator to unlock it."
+    )
+
+
+_UNAVAILABLE = "Sign-in is temporarily unavailable. Try again in a few minutes."
 
 
 @router.post("/authorize", response_model=None)
@@ -251,7 +192,7 @@ def authorize_submit(
     nonce: Annotated[str, Form()] = "",
     scope: Annotated[str, Form()] = "openid",
     csrf_cookie: Annotated[str | None, Cookie(alias=CSRF_COOKIE)] = None,
-) -> RedirectResponse | HTMLResponse:
+) -> Response:
     ctx = get_ctx(request)
     _check_client(ctx, client_id, redirect_uri)
     if not code_challenge:
@@ -264,37 +205,287 @@ def authorize_submit(
         "nonce": nonce,
         "scope": scope,
     }
-    if not csrf_cookie or not secrets.compare_digest(csrf, csrf_cookie):
-        return _render(
+    if not csrf_cookie or not secrets.compare_digest(csrf.encode(), csrf_cookie.encode()):
+        return _password_page(
+            ctx,
             hidden,
             email=email,
             error="This sign-in form was already used or has expired. Enter your details again.",
             status=400,
         )
-    with ctx.db.session() as session:
-        result = sign_in(session, ctx, email, password)
-        signed_in = result.outcome == "signed_in" and result.account is not None
-        subject = result.account.subject if signed_in and result.account is not None else None
-        refusal = None if signed_in else _refusal(result)
+    asked = AuthorizeRequest(client_id, redirect_uri, code_challenge, state, nonce)
+    now = ctx.clock.now()
+    pending: PendingSignIn | None = None
+    subject: str | None = None
+    refusal = ""
+    try:
+        with ctx.db.session() as session:
+            result = check_password(session, ctx, email, password)
+            account = result.account
+            if result.outcome != "password_accepted" or account is None:
+                refusal = _refusal(result)
+            else:
+                subject = account.subject
+                enrolled = second_factor.authenticator_of(session, subject) is not None
+                if enrolled:
+                    expires = now + timedelta(minutes=VERIFY_MINUTES)
+                    pending = PendingSignIn(subject, account.email, asked, "verify", expires)
+                elif ctx.settings.requires_mfa:
+                    expires = now + timedelta(minutes=SET_UP_MINUTES)
+                    pending = PendingSignIn(
+                        subject, account.email, asked, "set_up", expires, secret=new_secret()
+                    )
+                else:
+                    complete_sign_in(session, ctx, account, second_factor=None)
+    except KeyConfigurationError:
+        _log.exception("sign-in refused: key custody is unavailable")
+        return _password_page(ctx, hidden, email=email, error=_UNAVAILABLE, status=503)
     if subject is None:
-        return _render(hidden, email=email, error=refusal, status=401)
+        return _password_page(ctx, hidden, email=email, error=refusal, status=401)
+    if pending is None:
+        return _return_to_portal(request, asked, subject, mfa=False)
+    token = _state(request).begin(pending, now)
+    response = RedirectResponse("/idp/second-step", status_code=303)
+    response.delete_cookie(CSRF_COOKIE, path="/idp")
+    _set_cookie(ctx, response, STEP_COOKIE, token, SET_UP_MINUTES * 60 * 2)
+    return response
+
+
+def _return_to_portal(
+    request: Request, asked: AuthorizeRequest, subject: str, *, mfa: bool
+) -> Response:
+    """Issue the authorization code: the sign-in is complete."""
     code = _state(request).issue(
         PendingCode(
             subject=subject,
-            client_id=client_id,
-            redirect_uri=redirect_uri,
-            code_challenge=code_challenge,
-            nonce=nonce or None,
+            client_id=asked.client_id,
+            redirect_uri=asked.redirect_uri,
+            code_challenge=asked.code_challenge,
+            nonce=asked.nonce or None,
+            mfa=mfa,
             expires=time.monotonic() + CODE_TTL_SECONDS,
         )
     )
     params = {"code": code}
-    if state:
-        params["state"] = state
-    separator = "&" if "?" in redirect_uri else "?"
-    response = RedirectResponse(redirect_uri + separator + urlencode(params), status_code=303)
-    response.delete_cookie(CSRF_COOKIE, path="/idp")
+    if asked.state:
+        params["state"] = asked.state
+    separator = "&" if "?" in asked.redirect_uri else "?"
+    response = RedirectResponse(asked.redirect_uri + separator + urlencode(params), status_code=303)
+    for cookie in (CSRF_COOKIE, STEP_COOKIE):
+        response.delete_cookie(cookie, path="/idp")
     return response
+
+
+# --- the second step ------------------------------------------------------------------
+
+
+def _stopped(
+    ctx: AppContext, title: str, message: str, *, status: int, asked: AuthorizeRequest | None = None
+) -> Response:
+    prefixes = ctx.settings.redirect_prefixes()
+    back = asked.redirect_uri if asked is not None else (prefixes[0] if prefixes else "")
+    response = pages.stopped_page(
+        title, message, portal_origin=pages.origin_of(back), status=status
+    )
+    response.delete_cookie(STEP_COOKIE, path="/idp")
+    return response
+
+
+def _expired(ctx: AppContext) -> Response:
+    return _stopped(
+        ctx,
+        "Start your sign-in again",
+        "This sign-in took too long or was already completed. Nothing was changed.",
+        status=400,
+    )
+
+
+def _step_page(
+    pending: PendingSignIn, *, recovery: bool = False, error: str | None = None, status: int = 200
+) -> Response:
+    origin = pages.origin_of(pending.request.redirect_uri)
+    if pending.stage == "set_up":
+        return pages.set_up_page(
+            pending.csrf,
+            pending.secret,
+            email=pending.email,
+            return_origin=origin,
+            error=error,
+            status=status,
+        )
+    if pending.stage == "recovery_codes":
+        return pages.recovery_codes_page(pending.csrf, pending.recovery_codes, return_origin=origin)
+    if pending.stage == "recovered":
+        return pages.recovered_page(pending.csrf, pending.recovery_codes_left, return_origin=origin)
+    return pages.verify_page(
+        pending.csrf, recovery=recovery, return_origin=origin, error=error, status=status
+    )
+
+
+@router.get("/second-step", response_model=None)
+def second_step_page(
+    request: Request,
+    method: Annotated[str, Query(max_length=20)] = "totp",
+    step: Annotated[str | None, Cookie(alias=STEP_COOKIE)] = None,
+) -> Response:
+    ctx = get_ctx(request)
+    pending = _state(request).look(step, ctx.clock.now())
+    if pending is None:
+        return _expired(ctx)
+    return _step_page(pending, recovery=method == "recovery_code")
+
+
+@router.post("/second-step", response_model=None)
+def second_step_submit(
+    request: Request,
+    csrf: Annotated[str, Form(max_length=200)],
+    code: Annotated[str, Form(max_length=40)] = "",
+    method: Annotated[str, Form(max_length=20)] = "totp",
+    action: Annotated[str, Form(max_length=20)] = "continue",
+    step: Annotated[str | None, Cookie(alias=STEP_COOKIE)] = None,
+) -> Response:
+    ctx = get_ctx(request)
+    state = _state(request)
+    pending = state.take(step, ctx.clock.now())
+    if pending is None or step is None:
+        return _expired(ctx)
+    if not secrets.compare_digest(csrf.encode(), pending.csrf.encode()):
+        state.put_back(step, pending)
+        return _expired(ctx)
+    recovery = method == "recovery_code"
+    try:
+        if pending.stage == "set_up":
+            response = _confirm_set_up(ctx, pending, code)
+        elif pending.stage == "verify":
+            response = _verify(request, pending, code, recovery=recovery)
+        elif pending.stage == "recovered" and action == "replace":
+            response = _begin_replacement(ctx, pending)
+        else:
+            response = _finish(request, pending)
+    except KeyConfigurationError:
+        _log.exception("second step refused: key custody is unavailable")
+        state.put_back(step, pending)
+        if pending.stage in ("set_up", "verify"):
+            return _step_page(pending, recovery=recovery, error=_UNAVAILABLE, status=503)
+        return _stopped_keeping_sign_in(ctx)
+    if response is None:
+        state.put_back(step, pending)
+        return RedirectResponse("/idp/second-step", status_code=303)
+    if response.status_code == 422:
+        # A wrong code: the same sign-in goes on, until its original expiry.
+        state.put_back(step, pending)
+    return response
+
+
+def _stopped_keeping_sign_in(ctx: AppContext) -> Response:
+    prefixes = ctx.settings.redirect_prefixes()
+    return pages.stopped_page(
+        "Sign-in is temporarily unavailable",
+        "Go back and try again in a few minutes.",
+        portal_origin=pages.origin_of(prefixes[0] if prefixes else ""),
+        status=503,
+    )
+
+
+# The handlers below return ``None`` when the sign-in moved to its next stage, a 422 page
+# when the same stage is to be tried again, and any other response when it is over.
+
+
+def _confirm_set_up(ctx: AppContext, pending: PendingSignIn, code: str) -> Response | None:
+    step = matching_step(pending.secret, code, ctx.clock.now())
+    if step is None:
+        # Not a guess at a secret (the page shows it), so it does not count towards a lock.
+        pending.set_up_failures += 1
+        if pending.set_up_failures >= MAX_SET_UP_FAILURES:
+            return _expired(ctx)
+        return _step_page(
+            pending,
+            error="That code does not match. Check that your phone sets its time automatically, "
+            "then enter the code the app shows now.",
+            status=422,
+        )
+    with ctx.db.session() as session:
+        codes = second_factor.set_up(
+            session, ctx, pending.subject, pending.secret, step, replaces=pending.replaces
+        )
+    if codes is None:
+        return _expired(ctx)
+    pending.secret = b""
+    pending.recovery_codes = codes
+    pending.second_factor = "totp"
+    pending.stage = "recovery_codes"
+    pending.expires = ctx.clock.now() + timedelta(minutes=SET_UP_MINUTES)
+    return None
+
+
+_WRONG_CODE = {
+    "incorrect": "That code is incorrect. Enter the code your app shows now.",
+    "replayed": "That code was already used. Wait for your app to show a new one.",
+}
+
+
+def _verify(
+    request: Request, pending: PendingSignIn, code: str, *, recovery: bool
+) -> Response | None:
+    ctx = get_ctx(request)
+    with ctx.db.session() as session:
+        result = second_factor.check(
+            session, ctx, pending.subject, code, "recovery_code" if recovery else "totp"
+        )
+        account = session.get(StaffAccount, pending.subject)
+        locked = _locked_message(account) if account is not None else ""
+        if result.outcome == "accepted" and not recovery and account is not None:
+            complete_sign_in(session, ctx, account, second_factor="totp")
+    if result.outcome == "accepted":
+        if not recovery:
+            return _return_to_portal(request, pending.request, pending.subject, mfa=True)
+        pending.second_factor = "recovery_code"
+        pending.recovery_codes_left = result.recovery_codes_left
+        pending.stage = "recovered"
+        return None
+    if result.outcome == "locked":
+        return _stopped(ctx, "Account locked", locked, status=401, asked=pending.request)
+    if result.outcome == "blocked":
+        return _stopped(
+            ctx,
+            "Account locked",
+            "Too many incorrect codes were entered for this account. Ask your administrator to "
+            "unlock it.",
+            status=401,
+            asked=pending.request,
+        )
+    if result.outcome == "gone":
+        return _expired(ctx)
+    error = (
+        "That recovery code is incorrect or was already used."
+        if recovery
+        else _WRONG_CODE[result.outcome]
+    )
+    return _step_page(pending, recovery=recovery, error=error, status=422)
+
+
+def _begin_replacement(ctx: AppContext, pending: PendingSignIn) -> Response | None:
+    with ctx.db.session() as session:
+        current = second_factor.authenticator_of(session, pending.subject)
+        if current is None:
+            return _expired(ctx)
+        pending.replaces = current.id
+    pending.secret = new_secret()
+    pending.set_up_failures = 0
+    pending.stage = "set_up"
+    pending.expires = ctx.clock.now() + timedelta(minutes=SET_UP_MINUTES)
+    return None
+
+
+def _finish(request: Request, pending: PendingSignIn) -> Response:
+    """After recovery codes were saved, or a recovery code was used: sign in."""
+    ctx = get_ctx(request)
+    with ctx.db.session() as session:
+        account = _active_account(session, pending.subject)
+        if account is None or pending.second_factor is None:
+            return _expired(ctx)
+        complete_sign_in(session, ctx, account, second_factor=pending.second_factor)
+    return _return_to_portal(request, pending.request, pending.subject, mfa=True)
 
 
 def _active_account(session: Session, subject: str) -> StaffAccount | None:
@@ -319,6 +510,8 @@ def token(
         raise ApiError("invalid_request", "The code is unknown, used or expired.")
     if pending.client_id != client_id or pending.redirect_uri != redirect_uri:
         raise ApiError("invalid_request", "client_id or redirect_uri does not match the code.")
+    if ctx.settings.requires_mfa and not pending.mfa:
+        raise ApiError("invalid_request", "The sign-in has no second factor.")
     challenge = b64url_encode(hashlib.sha256(code_verifier.encode("ascii")).digest())
     if not secrets.compare_digest(challenge, pending.code_challenge):
         raise ApiError("invalid_request", "PKCE verification failed.")
@@ -334,7 +527,7 @@ def token(
             email=account.email,
         )
         id_token = mint_id_token(
-            ctx, who, groups=list(account.groups), mfa=False, nonce=pending.nonce
+            ctx, who, groups=list(account.groups), mfa=pending.mfa, nonce=pending.nonce
         )
     return JSONResponse(
         {

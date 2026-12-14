@@ -2111,6 +2111,68 @@ export interface ReportingGatewayEnrolment {
   /** When the staff plane's scheduled check last looked at this bank. */
   last_renewal_check_at?: string | null;
   certificate_renewal?: GatewayCertificateRenewal | null;
+  /** Where the connection stands, checked against the gateway when it was read. */
+  state: GatewayConnectionState;
+  state_detail?: string | null;
+  /** When the present connection first passed a test; unset, the bank cannot file. */
+  connection_verified_at?: string | null;
+  renewal_coverage?: GatewayRenewalCoverage | null;
+  /** The enrolment request in progress, or the last one decided. */
+  enrolment_request?: GatewayChange | null;
+}
+
+export type GatewayConnectionState =
+  | "not_enrolled"
+  | "pending"
+  | "active"
+  | "suspended"
+  | "not_on_gateway"
+  | "out_of_step"
+  | "unconfirmed";
+
+/** Whether the scheduled certificate check covers the bank, or why it does not. */
+export type GatewayRenewalCoverage =
+  | "running"
+  | "awaiting_first_check"
+  | "overdue"
+  | "switched_off"
+  | "other_gateway";
+
+export type GatewayChangeStatus =
+  | "pending"
+  | "carrying_out"
+  | "approved"
+  | "declined"
+  | "withdrawn"
+  | "expired";
+
+/** A change to who may file: asked for by one administrator, decided by another. */
+export interface GatewayChange {
+  id: string;
+  kind:
+    | "bank_enrolment"
+    | "institution_enrolment"
+    | "client_issue"
+    | "signing_key"
+    | "go_live";
+  status: GatewayChangeStatus;
+  institution_code: string;
+  organization_id: string | null;
+  bank_id: string | null;
+  payload: Record<string, unknown>;
+  key_thumbprint: string | null;
+  reason: string;
+  requested_by: string;
+  requested_at: string;
+  expires_at: string;
+  decided_by: string | null;
+  decided_at: string | null;
+  decision_note: string | null;
+  completed_at: string | null;
+  result: Record<string, unknown> | null;
+  last_error: string | null;
+  /** False on the reader's own request: someone else must approve it. */
+  can_approve: boolean;
 }
 
 export interface ReportingGatewayContact {
@@ -2130,25 +2192,56 @@ export function getReportingGatewayEnrolment(
   return request<ReportingGatewayEnrolment>(gatewayPath(orgId, bankId));
 }
 
-/**
- * Enrol the bank on the gateway (idempotent): creates its client key and
- * filing signature key in the vault, has the gateway issue the client and
- * register the key, then tests the bank's connection. Nothing is filed.
- */
-export function enrolOnReportingGateway(
+/** Ask for the bank to be enrolled. Nothing reaches the gateway until it is approved. */
+export function requestReportingGatewayEnrolment(
   orgId: string,
   bankId: string,
   body: {
-    institution_code?: string | null;
+    institution_code: string | null;
     contacts: ReportingGatewayContact[];
+    reason: string;
   },
 ): Promise<ReportingGatewayEnrolment> {
   return request<ReportingGatewayEnrolment>(
-    `${gatewayPath(orgId, bankId)}/enrolment`,
-    {
-      method: "POST",
-      body,
-    },
+    `${gatewayPath(orgId, bankId)}/enrolment-requests`,
+    { method: "POST", body },
+  );
+}
+
+/** Approve another administrator's request: the bank is enrolled and its connection tested. */
+export function approveReportingGatewayEnrolment(
+  orgId: string,
+  bankId: string,
+  requestId: string,
+  note: string | null,
+): Promise<ReportingGatewayEnrolment> {
+  return request<ReportingGatewayEnrolment>(
+    `${gatewayPath(orgId, bankId)}/enrolment-requests/${encodeURIComponent(requestId)}/approve`,
+    { method: "POST", body: { note } },
+  );
+}
+
+/** Decline a request, or withdraw your own. */
+export function declineReportingGatewayEnrolment(
+  orgId: string,
+  bankId: string,
+  requestId: string,
+  note: string,
+): Promise<ReportingGatewayEnrolment> {
+  return request<ReportingGatewayEnrolment>(
+    `${gatewayPath(orgId, bankId)}/enrolment-requests/${encodeURIComponent(requestId)}/decline`,
+    { method: "POST", body: { note } },
+  );
+}
+
+/** Test the connection as the bank. Nothing is filed. */
+export function testReportingGatewayConnection(
+  orgId: string,
+  bankId: string,
+): Promise<ReportingGatewayEnrolment> {
+  return request<ReportingGatewayEnrolment>(
+    `${gatewayPath(orgId, bankId)}/connection-test`,
+    { method: "POST" },
   );
 }
 
@@ -2215,14 +2308,6 @@ export interface GatewayInstitution {
   } | null;
 }
 
-export interface GatewayClientIssued {
-  client_id: string;
-  certificate_pem: string;
-  certificate_chain_pem: string;
-  not_after: string;
-  scopes: string[];
-}
-
 const GATEWAY_INSTITUTIONS = "/operator/v1/reporting-gateway/institutions";
 
 function institutionPath(code: string): string {
@@ -2242,43 +2327,73 @@ export function getGatewayInstitution(
   return request<GatewayInstitution>(institutionPath(code));
 }
 
-/** Enrol an institution that files with its own software (idempotent on the code). */
-export function enrolGatewayInstitution(body: {
-  code: string;
-  name: string;
-  type: GatewayInstitutionType;
-  contacts: ReportingGatewayContact[];
-}): Promise<GatewayInstitution> {
-  return request<GatewayInstitution>(GATEWAY_INSTITUTIONS, {
+const GATEWAY_CHANGES = "/operator/v1/reporting-gateway/change-requests";
+
+/** A change that lets an institution file. Another administrator approves it. */
+export type GatewayChangeAsk = { reason: string } & (
+  | {
+      kind: "institution_enrolment";
+      institution: {
+        code: string;
+        name: string;
+        type: GatewayInstitutionType;
+        contacts: ReportingGatewayContact[];
+      };
+    }
+  | {
+      kind: "client_issue";
+      institution_code: string;
+      client: {
+        environment: "sandbox" | "production";
+        csr_pem: string;
+        public_jwk: Record<string, string>;
+        software?: { name: string; version: string } | null;
+      };
+    }
+  | {
+      kind: "signing_key";
+      institution_code: string;
+      signing_key: { kid: string; public_jwk: Record<string, string> };
+    }
+  | { kind: "go_live"; institution_code: string }
+);
+
+/** Requests and decisions, newest first; all of them, or one institution's. */
+export function listGatewayChanges(
+  institutionCode?: string,
+): Promise<{ items: GatewayChange[] }> {
+  return request<{ items: GatewayChange[] }>(
+    `${GATEWAY_CHANGES}${query({ institution_code: institutionCode })}`,
+  );
+}
+
+export function requestGatewayChange(
+  change: GatewayChangeAsk,
+): Promise<GatewayChange> {
+  return request<GatewayChange>(GATEWAY_CHANGES, {
     method: "POST",
-    body,
+    body: { change },
   });
 }
 
-/** Issue an API client from the institution's own certificate request and public key. */
-export function issueGatewayClient(
-  code: string,
-  body: {
-    environment: "sandbox" | "production";
-    csr_pem: string;
-    public_jwk: Record<string, string>;
-    software?: { name: string; version: string } | null;
-  },
-): Promise<GatewayClientIssued> {
-  return request<GatewayClientIssued>(`${institutionPath(code)}/clients`, {
-    method: "POST",
-    body,
-  });
+export function approveGatewayChange(
+  id: string,
+  note: string | null,
+): Promise<GatewayChange> {
+  return request<GatewayChange>(
+    `${GATEWAY_CHANGES}/${encodeURIComponent(id)}/approve`,
+    { method: "POST", body: { note } },
+  );
 }
 
-export function registerGatewaySigningKey(
-  code: string,
-  body: { kid: string; public_jwk: Record<string, string> },
-): Promise<GatewayInstitution> {
-  return request<GatewayInstitution>(`${institutionPath(code)}/signing-keys`, {
-    method: "POST",
-    body,
-  });
+export function declineGatewayChange(
+  id: string,
+  note: string,
+): Promise<GatewayChange> {
+  return request<GatewayChange>(
+    `${GATEWAY_CHANGES}/${encodeURIComponent(id)}/decline`,
+    { method: "POST", body: { note } },
+  );
 }
 
 export function retireGatewaySigningKey(
@@ -2291,13 +2406,14 @@ export function retireGatewaySigningKey(
   );
 }
 
-export function changeGatewayInstitutionStatus(
+/** Suspend an institution at once. Going live again takes an approved request. */
+export function suspendGatewayInstitution(
   code: string,
-  body: { status: "live" | "suspended"; reason: string },
+  reason: string,
 ): Promise<GatewayInstitution> {
   return request<GatewayInstitution>(`${institutionPath(code)}/status`, {
     method: "POST",
-    body,
+    body: { status: "suspended", reason },
   });
 }
 
@@ -2613,8 +2729,9 @@ const INSPECTOR = "/operator/v1/inspector/sessions";
 
 // Backend `OPERATOR_INSPECTOR_MODES`: `consent` = routine access with the
 // tenant's knowledge; `break_glass` = emergency, admin-gated access without
-// consent. Both are READ-ONLY this wave (the session's `read_only` is always
-// true); the mode is the access-justification, not a write grant.
+// consent. The mode says why staff are there; `InspectorAccess` says whether
+// they may change anything, and the API enforces it on every write.
+export type InspectorAccess = "read_only" | "changes";
 export type InspectorMode = "consent" | "break_glass";
 
 export interface InspectorSession {
@@ -2649,6 +2766,8 @@ export function startInspectorSession(body: {
   support_reference: string;
   mode: InspectorMode;
   ttl_minutes: number;
+  /** `changes` allows staff changes to this one bank; omitted, the session is read-only. */
+  access?: InspectorAccess;
 }): Promise<InspectorSession> {
   return request<InspectorSession>(INSPECTOR, { method: "POST", body });
 }

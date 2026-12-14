@@ -13,6 +13,7 @@ from datetime import date
 
 from cryptography.hazmat.primitives.asymmetric.ec import EllipticCurvePublicKey
 from jwt.api_jws import PyJWS
+from sqlalchemy import event
 
 from app.core.encoding import b64url_decode
 from app.core.jcs import canonicalize
@@ -59,6 +60,27 @@ def test_overview(harness: Harness) -> None:
     assert channel["api_availability_30d"] is None
     assert channel["median_receipt_seconds"] is not None
     assert channel["filings_today"] == 2
+
+
+def test_catalogue_pages_do_not_query_once_per_return(harness: Harness) -> None:
+    """A remote database makes every query a round trip: the count must not grow with returns."""
+    _world(harness)
+    headers = harness.staff("kowusu")
+    version_queries: list[str] = []
+
+    def count(*args: object) -> None:
+        statement = str(args[2])
+        if statement.startswith("SELECT") and "FROM return_versions" in statement:
+            version_queries.append(statement)
+
+    event.listen(harness.ctx.db.engine, "before_cursor_execute", count)
+    try:
+        for path in ("/portal/api/overview", "/portal/api/returns", "/portal/api/calendar"):
+            version_queries.clear()
+            assert harness.client.get(path, headers=headers).status_code == 200, path
+            assert len(version_queries) == 1, path
+    finally:
+        event.remove(harness.ctx.db.engine, "before_cursor_execute", count)
 
 
 def test_inbox_filters_and_counts(harness: Harness) -> None:

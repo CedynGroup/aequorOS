@@ -5,7 +5,16 @@ from __future__ import annotations
 from datetime import date, datetime
 
 from pydantic import JsonValue
-from sqlalchemy import BigInteger, ForeignKey, Index, LargeBinary, String, Text, UniqueConstraint
+from sqlalchemy import (
+    BigInteger,
+    ForeignKey,
+    Index,
+    LargeBinary,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, new_id
@@ -303,6 +312,45 @@ class StaffAccount(Base):
     last_sign_in_at: Mapped[datetime | None]
     created_at: Mapped[datetime]
     created_by: Mapped[str] = mapped_column(String(120))
+
+
+class StaffAuthenticator(Base):
+    """An authenticator app (TOTP) of a staff account; at most one is in use.
+
+    ``secret`` is encrypted and bound to the account, and is emptied when the
+    authenticator is revoked. ``last_step`` is the last accepted 30-second step: a code at
+    or before it is a replay. ``failed_codes`` counts wrong codes since the last right one.
+    """
+
+    __tablename__ = "staff_authenticators"
+    __table_args__: tuple[object, ...] = (
+        Index(
+            "uq_staff_authenticators_in_use",
+            "subject",
+            unique=True,
+            sqlite_where=text("revoked_at IS NULL"),
+            postgresql_where=text("revoked_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    subject: Mapped[str] = mapped_column(ForeignKey("staff_accounts.subject"), index=True)
+    secret: Mapped[str] = mapped_column(Text)
+    last_step: Mapped[int] = mapped_column(BigInteger)
+    failed_codes: Mapped[int] = mapped_column(default=0)
+    created_at: Mapped[datetime]
+    revoked_at: Mapped[datetime | None]
+
+
+class StaffRecoveryCode(Base):
+    """A single-use code for signing in without the authenticator, held as a SHA-256 hash."""
+
+    __tablename__ = "staff_recovery_codes"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    authenticator_id: Mapped[str] = mapped_column(ForeignKey("staff_authenticators.id"), index=True)
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    used_at: Mapped[datetime | None]
 
 
 class StaffSession(Base):

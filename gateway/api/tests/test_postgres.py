@@ -162,6 +162,9 @@ def test_the_api_role_reaches_every_table(role_schema: tuple[str, str, str]) -> 
 
         assert may("staff_accounts", "UPDATE")
         assert not may("staff_accounts", "DELETE")
+        for table in ("staff_authenticators", "staff_recovery_codes"):
+            assert may(table, "UPDATE")
+            assert not may(table, "DELETE")
         assert not may("submission_documents", "UPDATE")
         assert not may("submission_documents", "DELETE")
     engine.dispose()

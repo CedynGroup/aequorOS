@@ -64,7 +64,7 @@ from app.market_data.public import (
     snippets,
 )
 from app.operator.deps import Operator, OperatorDb, record_operator_action
-from app.operator.inspection import require_active_inspection
+from app.operator.inspection import require_active_inspection, require_change_session
 from app.operator.services.methodology_pdf import render_methodology_pdf
 from app.services.public_ids import normalize_public_id
 
@@ -479,7 +479,7 @@ def grant_entitlement_tier(
     """Grant a whole tier (core / standard / premium) to one tenant.
     Session-gated + audited as ``inspector.entitlement.grant_tier``."""
     org_id = normalize_public_id(payload.organization_id)
-    session = require_active_inspection(db, operator, org_id)
+    session = require_change_session(db, operator, org_id, None)
     rows, changed = entitlements.grant_tier(
         db,
         organization_id=org_id,
@@ -526,7 +526,7 @@ def grant_entitlement_dataset(
     """Grant a single dataset override to one tenant.
     Session-gated + audited as ``inspector.entitlement.grant_dataset``."""
     org_id = normalize_public_id(payload.organization_id)
-    session = require_active_inspection(db, operator, org_id)
+    session = require_change_session(db, operator, org_id, None)
     row, changed = entitlements.grant_dataset(
         db,
         organization_id=org_id,
@@ -572,7 +572,7 @@ def revoke_entitlement(
     a 404, never a silent cross-tenant revoke. Session-gated + audited as
     ``inspector.entitlement.revoke``."""
     org_id = normalize_public_id(payload.organization_id)
-    session = require_active_inspection(db, operator, org_id)
+    session = require_change_session(db, operator, org_id, None)
     row, changed = entitlements.revoke(
         db, entitlement_id, organization_id=org_id, revoked_by=operator.email
     )

@@ -208,6 +208,7 @@ from app.notifications.models import (
 )
 from app.operator.models import (
     OperatorAuditLog,
+    OperatorGatewayChangeRequest,
     OperatorInspectorSession,
     OperatorUser,
     TenantStorage,
@@ -405,6 +406,7 @@ __all__ = [
     "IntegrationKey",
     "ImpliedRatingRun",
     "OperatorAuditLog",
+    "OperatorGatewayChangeRequest",
     "OperatorInspectorSession",
     "OperatorUser",
     "Organization",

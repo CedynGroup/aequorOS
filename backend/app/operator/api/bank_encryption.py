@@ -13,7 +13,7 @@ from app.core.key_management.schemas import (
 )
 from app.models.job import Job
 from app.operator.deps import OperatorAdmin, OperatorDb, record_operator_action
-from app.operator.inspection import require_active_inspection
+from app.operator.inspection import require_active_inspection, require_change_session
 from app.operator.services import bank_encryption
 from app.services import job_queue
 from app.services.public_ids import normalize_public_id
@@ -57,7 +57,7 @@ def connect_bank_encryption_key(
 ) -> BankKeyRead:
     org_id = normalize_public_id(org_id)
     bank_id = normalize_public_id(bank_id)
-    inspection = require_active_inspection(db, operator, org_id)
+    inspection = require_change_session(db, operator, org_id, bank_id)
     result = bank_encryption.connect_key(
         db,
         org_id,
@@ -95,7 +95,7 @@ def rotate_bank_encryption_key(
 ) -> BankKeyRead:
     org_id = normalize_public_id(org_id)
     bank_id = normalize_public_id(bank_id)
-    inspection = require_active_inspection(db, operator, org_id)
+    inspection = require_change_session(db, operator, org_id, bank_id)
     rotation = bank_encryption.rotate_key(db, org_id, bank_id, payload)
     result = rotation.key
     record_operator_action(
@@ -126,7 +126,7 @@ def authorize_bank_key_retirement(
 ) -> None:
     org_id = normalize_public_id(org_id)
     bank_id = normalize_public_id(bank_id)
-    inspection = require_active_inspection(db, operator, org_id)
+    inspection = require_change_session(db, operator, org_id, bank_id)
     bank_encryption.authorize_retirement(db, org_id, bank_id, payload)
     record_operator_action(
         db,
@@ -151,7 +151,7 @@ def start_bank_reencryption(
     operator: OperatorAdmin,
 ) -> ReencryptionRead:
     org_id, bank_id = normalize_public_id(org_id), normalize_public_id(bank_id)
-    inspection = require_active_inspection(db, operator, org_id)
+    inspection = require_change_session(db, operator, org_id, bank_id)
     _ = bank_encryption.get_key(db, org_id, bank_id)
     job = reencryption.enqueue(
         db,

@@ -23,6 +23,7 @@ from sqlalchemy import JSON, Connection, Uuid, bindparam, select, text
 from sqlalchemy.orm import Session
 
 from app.db.base import utc_now
+from app.identity.public import Bank
 from app.models import (
     BankReportingPeriod,
     IngestionBatch,
@@ -721,6 +722,63 @@ def test_config_threshold_unknown_target_is_404(operator_client: TestClient) -> 
         headers=operator_headers(),
     )
     assert response.status_code == 404, response.text
+
+
+# -- read-only sessions and the session's bank --------------------------------------
+def _tenant_jobs(session: Session, organization_id: str) -> list[tuple[str, str | None]]:
+    """Every job of the tenant; provisioning queues some of its own."""
+    session.expire_all()
+    rows = session.scalars(select(Job).where(Job.organization_id == organization_id))
+    return sorted((str(row.id), row.bank_id) for row in rows)
+
+
+@pytest.mark.parametrize(("suffix", "body"), _FIXES)
+def test_a_read_only_session_fixes_nothing(
+    operator_client: TestClient, operator_db: Session, suffix: str, body: dict[str, object]
+) -> None:
+    organization_id, _bank = _provision(operator_client)
+    start_inspection(operator_client, organization_id, access="read_only")
+    before = _tenant_jobs(operator_db, organization_id)
+
+    response = operator_client.post(
+        f"{BASE}/{organization_id}{suffix}", json=body, headers=operator_headers()
+    )
+
+    assert response.status_code == 403, response.text
+    assert response.json()["error"]["details"]["code"] == "change_session_required"
+    assert _tenant_jobs(operator_db, organization_id) == before
+
+
+def test_a_session_for_one_bank_does_not_fix_its_sibling(
+    operator_client: TestClient, operator_db: Session
+) -> None:
+    organization_id, bank_id = _provision(operator_client)
+    bank = operator_db.get(Bank, bank_id)
+    assert bank is not None
+    sibling = Bank(
+        organization_id=organization_id,
+        name="Sibling Bank",
+        short_name="Sibling",
+        license_type=bank.license_type,
+        institution_type=bank.institution_type,
+        jurisdiction_code=bank.jurisdiction_code,
+        currency=bank.currency,
+    )
+    operator_db.add(sibling)
+    operator_db.commit()
+    _ = _seed_period(operator_db, organization_id, sibling.id)
+    start_inspection(operator_client, organization_id, bank_id=bank_id)
+    before = _tenant_jobs(operator_db, organization_id)
+
+    response = operator_client.post(
+        f"{BASE}/{organization_id}/fix/recompute",
+        json={"note": "wrong bank", "bank_id": sibling.id},
+        headers=operator_headers(),
+    )
+
+    assert response.status_code == 403, response.text
+    assert response.json()["error"]["details"]["code"] == "change_session_required"
+    assert _tenant_jobs(operator_db, organization_id) == before
 
 
 # -- org scoping -----------------------------------------------------------------

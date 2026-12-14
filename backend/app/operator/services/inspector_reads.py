@@ -15,7 +15,7 @@ from uuid import UUID
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
 from app.data_engine.public import IngestionBatch, MappingConfigRecord, TranslationFailure
 from app.identity.public import Bank, IntegrationKey, SsoConnection
@@ -64,6 +64,18 @@ def get_tenant_metrics(db: Session, organization_id: str) -> TenantMetricsRead:
     metric_rows = list(
         db.scalars(
             select(LiveMetric)
+            .options(
+                load_only(
+                    LiveMetric.organization_id,
+                    LiveMetric.bank_id,
+                    LiveMetric.module,
+                    LiveMetric.status,
+                    LiveMetric.metrics,
+                    LiveMetric.reporting_period_id,
+                    LiveMetric.computed_from_input_hash,
+                    LiveMetric.computed_at,
+                )
+            )
             .where(LiveMetric.organization_id == organization_id)
             .order_by(LiveMetric.computed_at.desc())
         )
@@ -87,6 +99,23 @@ def get_tenant_metrics(db: Session, organization_id: str) -> TenantMetricsRead:
     run_rows = list(
         db.scalars(
             select(RegulatoryRun)
+            # Every run of the tenant is read to find the latest few, so leave the input
+            # and result documents each one carries in the database.
+            .options(
+                load_only(
+                    RegulatoryRun.organization_id,
+                    RegulatoryRun.bank_id,
+                    RegulatoryRun.module,
+                    RegulatoryRun.scenario_code,
+                    RegulatoryRun.status,
+                    RegulatoryRun.input_hash,
+                    RegulatoryRun.reporting_period_id,
+                    RegulatoryRun.started_at,
+                    RegulatoryRun.completed_at,
+                    RegulatoryRun.error_code,
+                    RegulatoryRun.created_at,
+                )
+            )
             .where(RegulatoryRun.organization_id == organization_id)
             .order_by(RegulatoryRun.created_at.desc())
         )
@@ -199,6 +228,30 @@ def list_tenant_ingestion(db: Session, organization_id: str, limit: int) -> Tena
     rows = list(
         db.scalars(
             select(IngestionBatch)
+            .options(
+                # The organization and bank decide what a protected field may show;
+                # left out, each batch would be read a second time.
+                load_only(
+                    IngestionBatch.organization_id,
+                    IngestionBatch.bank_id,
+                    IngestionBatch.source_system,
+                    IngestionBatch.adapter_version,
+                    IngestionBatch.extraction_mode,
+                    IngestionBatch.status,
+                    IngestionBatch.as_of_date,
+                    IngestionBatch.records_extracted,
+                    IngestionBatch.records_translated,
+                    IngestionBatch.records_accepted,
+                    IngestionBatch.records_warning,
+                    IngestionBatch.records_error,
+                    IngestionBatch.records_blocked,
+                    IngestionBatch.error_code,
+                    IngestionBatch.error_message,
+                    IngestionBatch.started_at,
+                    IngestionBatch.completed_at,
+                    IngestionBatch.created_at,
+                )
+            )
             .where(IngestionBatch.organization_id == organization_id)
             .order_by(IngestionBatch.created_at.desc())
             .limit(limit)

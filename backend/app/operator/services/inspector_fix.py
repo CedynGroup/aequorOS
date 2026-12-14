@@ -184,6 +184,15 @@ def official_run(db: Session, organization_id: str, payload: FixOfficialRunReque
 
 
 # -- re-run ingestion ------------------------------------------------------------
+def batch_bank(db: Session, organization_id: str, batch_id: UUID) -> str | None:
+    """The bank an ingestion batch belongs to, or ``None`` when it is not this org's."""
+    return db.scalar(
+        select(IngestionBatch.bank_id).where(
+            IngestionBatch.id == batch_id, IngestionBatch.organization_id == organization_id
+        )
+    )
+
+
 def rerun_ingestion(
     db: Session, organization_id: str, payload: FixRerunIngestionRequest
 ) -> FixRerunIngestionRead:

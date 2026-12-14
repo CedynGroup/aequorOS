@@ -3,10 +3,6 @@
 
 from __future__ import annotations
 
-import base64
-import hashlib
-import re
-import secrets
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
@@ -15,106 +11,37 @@ import pytest
 from sqlalchemy import select
 
 from app.core.errors import ApiError
+from app.core.settings import Settings
 from app.db.models import StaffAccount
 from app.idp.accounts import create_account, set_status
 from app.keys.provider import LocalFileKeyProvider
 from app.seed.synthetic_staff import DevStaff
 from tests.harness import BSD2_LINES, Harness, make_harness
+from tests.sign_in import (
+    EMAIL,
+    PASSWORD,
+    REDIRECT,
+    authorize_params,
+    enrol,
+    make_account,
+    pkce,
+    sign_in,
+    submit_password,
+)
 from tests.synthetic_definitions import bsd5a_spec
 from tests.synthetic_registry import draft_from_spec
 
-REDIRECT = "http://localhost:3100/auth/callback"
-EMAIL = "ama.mensah@bog.example"
-PASSWORD = "Correct-Horse-42"
-
-
-def _pkce() -> tuple[str, str]:
-    verifier = secrets.token_urlsafe(48)
-    challenge = (
-        base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
-    )
-    return verifier, challenge
-
-
-def _account(harness: Harness, groups: tuple[str, ...] = ("srg-senior-supervisors",)) -> str:
-    with harness.ctx.db.session() as session:
-        account = create_account(
-            session,
-            harness.ctx,
-            email=EMAIL,
-            name="Ama Mensah",
-            given_name="Ama",
-            family_name="Mensah",
-            groups=list(groups),
-            password=PASSWORD,
-            created_by="test",
-        )
-        return account.subject
-
-
-def _authorize_params(challenge: str) -> dict[str, str]:
-    return {
-        "client_id": "srg-portal",
-        "redirect_uri": REDIRECT,
-        "code_challenge": challenge,
-        "code_challenge_method": "S256",
-        "response_type": "code",
-        "state": "s1",
-        "nonce": "n1",
-    }
-
-
-def _submit(harness: Harness, challenge: str, email: str, password: str) -> Any:
-    page = harness.client.get("/idp/authorize", params=_authorize_params(challenge))
-    assert page.status_code == 200
-    csrf = re.search(r'name="csrf" value="([^"]+)"', page.text)
-    assert csrf is not None
-    return harness.client.post(
-        "/idp/authorize",
-        data={
-            "email": email,
-            "password": password,
-            "csrf": csrf.group(1),
-            "client_id": "srg-portal",
-            "redirect_uri": REDIRECT,
-            "code_challenge": challenge,
-            "state": "s1",
-            "nonce": "n1",
-        },
-        follow_redirects=False,
-    )
-
-
-def sign_in(harness: Harness, email: str = EMAIL, password: str = PASSWORD) -> str:
-    verifier, challenge = _pkce()
-    config = harness.client.get("/idp/.well-known/openid-configuration").json()
-    assert config["issuer"] == "http://testserver/idp"
-    assert config["code_challenge_methods_supported"] == ["S256"]
-    redirect = _submit(harness, challenge, email, password)
-    assert redirect.status_code == 303, redirect.text
-    query = parse_qs(urlparse(redirect.headers["location"]).query)
-    assert query["state"] == ["s1"]
-    token = harness.client.post(
-        "/idp/token",
-        data={
-            "grant_type": "authorization_code",
-            "code": query["code"][0],
-            "redirect_uri": REDIRECT,
-            "client_id": "srg-portal",
-            "code_verifier": verifier,
-        },
-    )
-    assert token.status_code == 200, token.text
-    return token.json()["id_token"]
-
 
 def test_sign_in_page_asks_for_email_and_password_and_offers_no_people(harness: Harness) -> None:
-    _, challenge = _pkce()
-    page = harness.client.get("/idp/authorize", params=_authorize_params(challenge))
+    _, challenge = pkce()
+    page = harness.client.get("/idp/authorize", params=authorize_params(challenge))
     assert page.status_code == 200
     assert 'type="email" name="email"' in page.text
     assert 'type="password" name="password"' in page.text
     assert ">Sign in</button>" in page.text
+    config = harness.client.get("/idp/.well-known/openid-configuration").json()
+    assert config["issuer"] == "http://testserver/idp"
+    assert config["code_challenge_methods_supported"] == ["S256"]
     for synthetic in ("Kofi Owusu", "Akosua Boateng", "Internal Audit", "kowusu"):
         assert synthetic not in page.text
     assert page.headers["cache-control"] == "no-store"
@@ -125,7 +52,7 @@ def test_sign_in_page_asks_for_email_and_password_and_offers_no_people(harness: 
 
 
 def test_account_signs_in_with_password_through_the_code_flow(harness: Harness) -> None:
-    subject = _account(harness)
+    subject = make_account(harness)
     id_token = sign_in(harness)
     me = harness.client.get("/portal/api/me", headers={"Authorization": f"Bearer {id_token}"})
     assert me.status_code == 200
@@ -152,25 +79,25 @@ def test_account_signs_in_with_password_through_the_code_flow(harness: Harness) 
 
 
 def test_wrong_password_and_unknown_email_get_the_same_answer(harness: Harness) -> None:
-    _account(harness)
-    _, challenge = _pkce()
-    wrong = _submit(harness, challenge, EMAIL, "Not-The-Password-1")
-    unknown = _submit(harness, challenge, "nobody@bog.example", PASSWORD)
+    make_account(harness)
+    _, challenge = pkce()
+    wrong = submit_password(harness, challenge, EMAIL, "Not-The-Password-1")
+    unknown = submit_password(harness, challenge, "nobody@bog.example", PASSWORD)
     assert wrong.status_code == unknown.status_code == 401
     for response in (wrong, unknown):
         assert "The email or password is incorrect." in response.text
         assert "location" not in response.headers
 
 
-def test_repeated_failures_lock_the_account(harness: Harness) -> None:
-    _account(harness)
-    _, challenge = _pkce()
+def test_repeated_failures_lock_themake_account(harness: Harness) -> None:
+    make_account(harness)
+    _, challenge = pkce()
     for _ in range(4):
-        assert _submit(harness, challenge, EMAIL, "Not-The-Password-1").status_code == 401
-    locked = _submit(harness, challenge, EMAIL, "Not-The-Password-1")
+        assert submit_password(harness, challenge, EMAIL, "Not-The-Password-1").status_code == 401
+    locked = submit_password(harness, challenge, EMAIL, "Not-The-Password-1")
     assert "locked after repeated failed sign-ins" in locked.text
     # Even the right password is refused while locked ...
-    still = _submit(harness, challenge, EMAIL, PASSWORD)
+    still = submit_password(harness, challenge, EMAIL, PASSWORD)
     assert still.status_code == 401
     assert "locked" in still.text
     # ... and accepted once the lock has run out.
@@ -183,19 +110,19 @@ def test_repeated_failures_lock_the_account(harness: Harness) -> None:
 
 
 def test_disabled_account_cannot_sign_in_or_redeem_a_code(harness: Harness) -> None:
-    subject = _account(harness)
+    subject = make_account(harness)
     with harness.ctx.db.session() as session:
         account = session.get(StaffAccount, subject)
         assert account is not None
         account.status = "disabled"
-    _, challenge = _pkce()
-    refused = _submit(harness, challenge, EMAIL, PASSWORD)
+    _, challenge = pkce()
+    refused = submit_password(harness, challenge, EMAIL, PASSWORD)
     assert refused.status_code == 401
     assert "disabled" in refused.text
 
 
 def test_disabling_an_account_ends_its_access_at_once(harness: Harness) -> None:
-    subject = _account(harness)
+    subject = make_account(harness)
     id_token = sign_in(harness)
     headers = {"Authorization": f"Bearer {id_token}"}
     assert harness.client.get("/portal/api/me", headers=headers).status_code == 200
@@ -208,8 +135,8 @@ def test_disabling_an_account_ends_its_access_at_once(harness: Harness) -> None:
 
 
 def test_sign_in_form_needs_its_own_csrf_token(harness: Harness) -> None:
-    _account(harness)
-    _, challenge = _pkce()
+    make_account(harness)
+    _, challenge = pkce()
     harness.client.cookies.clear()
     forged = harness.client.post(
         "/idp/authorize",
@@ -228,7 +155,7 @@ def test_sign_in_form_needs_its_own_csrf_token(harness: Harness) -> None:
 
 
 def test_password_policy_and_unique_email(harness: Harness) -> None:
-    _account(harness)
+    make_account(harness)
     with harness.ctx.db.session() as session:
         for password in ("short1A!", "alllowercaseletters"):
             with pytest.raises(ApiError):
@@ -271,9 +198,9 @@ def test_password_policy_and_unique_email(harness: Harness) -> None:
 
 
 def test_provider_refuses_bad_pkce_reuse_and_unregistered_redirects(harness: Harness) -> None:
-    _account(harness)
-    verifier, challenge = _pkce()
-    redirect = _submit(harness, challenge, EMAIL, PASSWORD)
+    make_account(harness)
+    verifier, _, _, redirect = enrol(harness)
+    _, challenge = pkce()
     code = parse_qs(urlparse(redirect.headers["location"]).query)["code"][0]
     form = {
         "grant_type": "authorization_code",
@@ -298,6 +225,19 @@ def test_provider_refuses_bad_pkce_reuse_and_unregistered_redirects(harness: Har
         },
     )
     assert bad_redirect.status_code == 400
+
+
+@pytest.mark.parametrize("prefix", ["https://portal.example", "https://portal.example/"])
+def test_sign_in_returns_only_to_the_registered_host(prefix: str) -> None:
+    settings = Settings(idp_redirect_prefixes=prefix)
+    assert settings.allows_redirect("https://portal.example/auth/callback")
+    for elsewhere in (
+        "https://portal.example.attacker.test/auth/callback",
+        "https://portal.example@attacker.test/auth/callback",
+        "https://portal.example:8443/auth/callback",
+        "http://portal.example/auth/callback",
+    ):
+        assert not settings.allows_redirect(elsewhere)
 
 
 def test_provider_is_off_when_an_external_one_is_federated(
