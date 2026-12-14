@@ -268,7 +268,7 @@ def authorize_submit(
         return _render(
             hidden,
             email=email,
-            error="Your sign-in page expired. Enter your details again.",
+            error="This sign-in form was already used or has expired. Enter your details again.",
             status=400,
         )
     with ctx.db.session() as session:

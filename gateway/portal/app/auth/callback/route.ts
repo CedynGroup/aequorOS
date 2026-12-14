@@ -7,6 +7,7 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 import { checkIdTokenClaims, decodeJwtPayload, discover, exchangeCode } from "@/lib/auth/oidc";
+import { publicUrl } from "@/lib/auth/public-url";
 import { safeReturnTo } from "@/lib/auth/return-to";
 import { isExpired, nowSeconds, seal, sessionExpiry, unseal, type OauthTransaction, type PortalSession } from "@/lib/auth/session-crypto";
 import { OAUTH_COOKIE, SESSION_COOKIE, portalConfig, secureCookies, sessionKey } from "@/lib/server/config";
@@ -14,14 +15,14 @@ import { OAUTH_COOKIE, SESSION_COOKIE, portalConfig, secureCookies, sessionKey }
 export const dynamic = "force-dynamic";
 
 function failure(req: NextRequest, code: string): NextResponse {
-  const res = NextResponse.redirect(new URL(`/sign-in?error=${code}`, req.url), 303);
+  const res = NextResponse.redirect(publicUrl(`/sign-in?error=${code}`, portalConfig().baseUrl, req.url), 303);
   res.cookies.set(OAUTH_COOKIE, "", { path: "/auth", maxAge: 0 });
   return res;
 }
 
 export async function GET(req: NextRequest) {
   const config = portalConfig();
-  if (config.mock) return NextResponse.redirect(new URL("/sign-in", req.url), 303);
+  if (config.mock) return NextResponse.redirect(publicUrl("/sign-in", config.baseUrl, req.url), 303);
 
   const params = req.nextUrl.searchParams;
   if (params.get("error")) return failure(req, "idp_refused");
@@ -60,7 +61,7 @@ export async function GET(req: NextRequest) {
     exp,
     iat: nowSeconds(),
   };
-  const res = NextResponse.redirect(new URL(safeReturnTo(txn.return_to), req.url), 303);
+  const res = NextResponse.redirect(publicUrl(safeReturnTo(txn.return_to), config.baseUrl, req.url), 303);
   res.cookies.set(OAUTH_COOKIE, "", { path: "/auth", maxAge: 0 });
   res.cookies.set(SESSION_COOKIE, seal(session, sessionKey(), SESSION_COOKIE), {
     httpOnly: true,

@@ -64,7 +64,7 @@ All variables are server-side. See `.env.example` for the full list.
 | `GATEWAY_OIDC_CLIENT_SECRET` | none | Only for a confidential client registration. |
 | `GATEWAY_OIDC_SCOPE` | `openid profile email` | Add `groups` if the provider needs it. |
 | `GATEWAY_PORTAL_SESSION_SECRET` | random per process | ≥ 32 characters; required outside local/test. |
-| `GATEWAY_PORTAL_BASE_URL` | request origin | Public origin behind a proxy. |
+| `GATEWAY_PORTAL_BASE_URL` | request origin | Public origin for every sign-in redirect. Required behind a proxy, where the request origin is the bind address. |
 | `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | per build | Next.js: set one shared key when running more than one instance. |
 
 ## How it is built

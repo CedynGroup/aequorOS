@@ -7,6 +7,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { buildAuthorizeUrl, discover } from "@/lib/auth/oidc";
 import { codeChallengeS256, createCodeVerifier, randomUrlSafe } from "@/lib/auth/pkce";
+import { publicUrl } from "@/lib/auth/public-url";
 import { safeReturnTo } from "@/lib/auth/return-to";
 import { nowSeconds, seal } from "@/lib/auth/session-crypto";
 import { OAUTH_COOKIE, portalConfig, secureCookies, sessionKey } from "@/lib/server/config";
@@ -14,12 +15,12 @@ import { OAUTH_COOKIE, portalConfig, secureCookies, sessionKey } from "@/lib/ser
 export const dynamic = "force-dynamic";
 
 function back(req: NextRequest, error: string): NextResponse {
-  return NextResponse.redirect(new URL(`/sign-in?error=${error}`, req.url), 303);
+  return NextResponse.redirect(publicUrl(`/sign-in?error=${error}`, portalConfig().baseUrl, req.url), 303);
 }
 
 export async function GET(req: NextRequest) {
   const config = portalConfig();
-  if (config.mock) return NextResponse.redirect(new URL("/sign-in", req.url), 303);
+  if (config.mock) return NextResponse.redirect(publicUrl("/sign-in", config.baseUrl, req.url), 303);
 
   let authorizationEndpoint: string;
   try {
@@ -31,7 +32,7 @@ export async function GET(req: NextRequest) {
   const state = randomUrlSafe(32);
   const nonce = randomUrlSafe(32);
   const verifier = createCodeVerifier();
-  const redirectUri = `${config.baseUrl ?? req.nextUrl.origin}/auth/callback`;
+  const redirectUri = publicUrl("/auth/callback", config.baseUrl, req.url).href;
   const returnTo = safeReturnTo(req.nextUrl.searchParams.get("next"));
 
   const url = buildAuthorizeUrl({
