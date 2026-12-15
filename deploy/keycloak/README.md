@@ -77,6 +77,16 @@ these volumes at a time: stop the old one before the new one starts.
 
 ## Apply it
 
+The scripts sign in as the `aequoros-automation` client of the `master` realm: a
+service account that holds the master realm's `aequoros-realm` roles (and the
+`kc-admin-api` scope Keycloak 26.6+ needs), so it can manage the `aequoros` realm and
+nothing else on the server. Put `KEYCLOAK_ADMIN_CLIENT_ID` and
+`KEYCLOAK_ADMIN_CLIENT_SECRET` in the environment (they live in
+`~/.aequoros/keycloak/aequoros-idp-admin.env`). Without them the scripts fall back to
+`KEYCLOAK_ADMIN_USER` / `KEYCLOAK_ADMIN_PASSWORD`, which only works for an admin
+account without an authenticator. People's admin accounts should have one, so use the
+client.
+
 Run the script with a realm administrator's login. It reads the login from
 `KEYCLOAK_ADMIN_USER` and `KEYCLOAK_ADMIN_PASSWORD`, and prompts for the password if it is
 not set. Never paste the password into a chat or a file in the repository.

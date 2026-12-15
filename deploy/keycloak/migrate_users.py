@@ -40,7 +40,6 @@ from __future__ import annotations
 
 import argparse
 import base64
-import getpass
 import json
 import os
 import stat
@@ -306,11 +305,7 @@ def main(argv: list[str]) -> int:
         people = [p for p in people if p["email"] in wanted]
         if missing := wanted - {p["email"] for p in people}:
             raise SystemExit(f"not in the roster: {', '.join(sorted(missing))}")
-    user = os.environ.get("KEYCLOAK_ADMIN_USER") or input("Keycloak admin user: ")
-    password = os.environ.get("KEYCLOAK_ADMIN_PASSWORD") or getpass.getpass(
-        "Keycloak admin password: "
-    )
-    kc = Keycloak.login(args.server, user, password, dry_run=args.dry_run)
+    kc = Keycloak.from_environment(args.server, dry_run=args.dry_run)
     verb = "Dry run (nothing is written) of" if args.dry_run else "Applying"
     print(f"{verb} {len(people)} people to realm '{REALM}' on {args.server}:")
     changes = apply_roster(kc, people)

@@ -304,14 +304,46 @@ class Keycloak:
 
     @classmethod
     def login(cls, server: str, user: str, password: str, *, dry_run: bool = False) -> Keycloak:
-        form = urllib.parse.urlencode(
-            {
-                "grant_type": "password",
-                "client_id": "admin-cli",
-                "username": user,
-                "password": password,
-            }
-        ).encode()
+        """Sign in as a person (the master realm's admin-cli, password grant)."""
+        return cls._token(
+            server,
+            {"grant_type": "password", "client_id": "admin-cli", "username": user, "password": password},
+            dry_run=dry_run,
+        )
+
+    @classmethod
+    def login_client(
+        cls, server: str, client_id: str, secret: str, *, dry_run: bool = False
+    ) -> Keycloak:
+        """Sign in as the automation client (a master-realm service account)."""
+        return cls._token(
+            server,
+            {"grant_type": "client_credentials", "client_id": client_id, "client_secret": secret},
+            dry_run=dry_run,
+        )
+
+    @classmethod
+    def from_environment(cls, server: str, *, dry_run: bool = False) -> Keycloak:
+        """Sign in the way the environment says.
+
+        ``KEYCLOAK_ADMIN_CLIENT_ID`` and ``KEYCLOAK_ADMIN_CLIENT_SECRET`` select the
+        automation client (the usual way: a person's admin account has an authenticator,
+        which a script cannot answer). Otherwise ``KEYCLOAK_ADMIN_USER`` and
+        ``KEYCLOAK_ADMIN_PASSWORD``, prompting for whichever is missing.
+        """
+        client_id = os.environ.get("KEYCLOAK_ADMIN_CLIENT_ID")
+        secret = os.environ.get("KEYCLOAK_ADMIN_CLIENT_SECRET")
+        if client_id and secret:
+            return cls.login_client(server, client_id, secret, dry_run=dry_run)
+        user = os.environ.get("KEYCLOAK_ADMIN_USER") or input("Keycloak admin user: ")
+        password = os.environ.get("KEYCLOAK_ADMIN_PASSWORD") or getpass.getpass(
+            "Keycloak admin password: "
+        )
+        return cls.login(server, user, password, dry_run=dry_run)
+
+    @classmethod
+    def _token(cls, server: str, fields: dict[str, str], *, dry_run: bool) -> Keycloak:
+        form = urllib.parse.urlencode(fields).encode()
         url = server.rstrip("/") + "/realms/master/protocol/openid-connect/token"
         with urllib.request.urlopen(urllib.request.Request(url, form), timeout=30) as response:
             return cls(server, json.load(response)["access_token"], dry_run=dry_run)
@@ -743,11 +775,7 @@ def main(argv: list[str]) -> int:
             )
         )
         return 0
-    user = os.environ.get("KEYCLOAK_ADMIN_USER") or input("Keycloak admin user: ")
-    password = os.environ.get("KEYCLOAK_ADMIN_PASSWORD") or getpass.getpass(
-        "Keycloak admin password: "
-    )
-    kc = Keycloak.login(args.server, user, password, dry_run=args.dry_run)
+    kc = Keycloak.from_environment(args.server, dry_run=args.dry_run)
     changed: list[str] = []
     verb = "Dry run (nothing is written) of" if args.dry_run else "Applying"
     print(f"{verb} realm '{REALM}' on {args.server} for {', '.join(args.hosts)}:")
