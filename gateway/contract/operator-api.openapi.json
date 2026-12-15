@@ -1332,7 +1332,8 @@
               "not_found",
               "forbidden",
               "rate_limited",
-              "conflict"
+              "conflict",
+              "service_unavailable"
             ],
             "title": "Code"
           },

@@ -98,6 +98,7 @@ from app.reporting.service.generation import (
     source_run_entry,
 )
 from app.reporting.service.registry import ReturnDefinition
+from app.reporting.service.templates import WORKBOOK_INPUTS_KEY
 
 _ZERO = Decimal("0")
 _HUNDRED = Decimal("100")
@@ -1624,8 +1625,10 @@ def _table11_section(  # noqa: PLR0914 - one linear grid assembly
         code: str, label: str, values: dict[str, Decimal], total: Decimal | None = None
     ) -> dict[str, Any]:
         row_total = total if total is not None else sum(values.values(), _ZERO)
+        # A line with a total of its own is the ratio, the grid's one percentage.
+        unit = {} if total is None else {"unit": "pct"}
         return snapshot_row(
-            code, label, row_total, **{key: str(values[key]) for key in column_keys}
+            code, label, row_total, **{key: str(values[key]) for key in column_keys}, **unit
         )
 
     capped_inflow = {key: min(inflow[key], (outflow[key] * _LCR_INFLOW_CAP)) for key in column_keys}
@@ -2751,6 +2754,7 @@ def generate_lmt(
     )
     metadata = {
         **liquidity_snapshot_metadata(preview),
+        WORKBOOK_INPUTS_KEY: regulatory_liquidity.filing_workbook_inputs(db, ctx, bank, period),
         "lmt_tool_notes": tools.notes,
         "unvalidated_rows": unvalidated_rows,
         "generation_findings": [*tools.findings, *unvalidated_finding],

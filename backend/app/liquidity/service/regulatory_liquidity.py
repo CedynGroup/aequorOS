@@ -1755,6 +1755,17 @@ def _to_engine_fact(fact: FinancialFactRow) -> LiquidityFact:
     )
 
 
+def filing_workbook_inputs(
+    db: Session, ctx: TenantContext, bank: Bank, period: BankReportingPeriod
+) -> dict[str, str]:
+    """What the LCR calculation uses that the filed LCR tables do not show.
+
+    Recorded on the package so its Excel workbook can recompute the capped inflows.
+    """
+    cap = _load_active_params(db, ctx, bank, period.period_end).thresholds.get("lcr_inflow_cap_pct")
+    return {} if cap is None else {"lcr_inflow_cap_pct": str(cap)}
+
+
 def _load_active_params(
     db: Session, ctx: TenantContext, bank: Bank, as_of: date
 ) -> _ActiveLiquidityParams:

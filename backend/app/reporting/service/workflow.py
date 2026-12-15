@@ -60,6 +60,7 @@ from app.reporting.service import (
     filing_reconciliation,
     gateway_documents,
     gateway_queries,
+    gateway_state,
     reporting_settings,
     submission_sync,
 )
@@ -157,9 +158,10 @@ UNFILABLE_WORKING_ARTIFACT_KINDS: Final[frozenset[str]] = (
 #: rule: the regulator receives the Excel WITH formulas for every return that
 #: has one, not a values-only copy. That covers the official BoG forms
 #: (``bog_form``, BoG's own template and formulas) and the returns whose
-#: formula workbook AequorOS builds over the sealed figures (NPL and the SDI
-#: packets). The formula workbook is still never the SIGNED record: officers
-#: sign fixed values, and a workbook that recalculates can show other numbers.
+#: formula workbook AequorOS builds over the sealed figures. Since 2026-12-14 that
+#: is every return that calculates something; the LRT registers are lists. The
+#: formula workbook is still never the SIGNED record: officers sign fixed values,
+#: and a workbook that recalculates can show other numbers.
 #: ``icaap_report`` is absent because its working copy is the Word draft, a kind
 #: that never files. A kind with no entry here reaches nobody: adding a kind to
 #: ``FILABLE_WORKING_ARTIFACT_KINDS`` is not enough, the generators that may
@@ -169,12 +171,20 @@ WORKING_ARTIFACT_FILING_GENERATORS: Final[dict[str, frozenset[str]]] = {
         {
             "bog_form",
             "capital",
+            "dbk",
             "fx",
+            "icaap_stress",
+            "icaap_stress_appendix2",
+            "irrbb",
+            "large_exposures",
+            "liquidity",
+            "lmt",
             "npl_monthly",
             "sdi_irrbb",
             "sdi_large_exposures",
             "sdi_lmt",
             "sdi_stress_annual",
+            "stress_pack",
         }
     ),
 }
@@ -777,7 +787,7 @@ def _produces_working_copy(definition: ReturnDefinition | None) -> bool:
     Two sources, and they are different things: an official regulator template
     yields the REGULATOR's workbook with its own formulas, while
     ``supports_working_copy`` yields an AequorOS calculation sheet. A return
-    with neither — LMT, for one — has no formula workbook in existence.
+    with neither — an LRT register, for one — has no formula workbook in existence.
     """
     if definition is None:
         return False
@@ -1050,6 +1060,10 @@ def _submission_channel(  # noqa: PLR0913 - the channel needs the whole filing c
     prior_events: list[RegulatorySubmissionEvent],
 ) -> _ChannelPlugin:
     if channel_code == "reporting_gateway":
+        if gateway_state.registered(config) and not gateway_state.can_file(config):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail=gateway_state.NOT_VERIFIED
+            )
         # The gateway filing carries the package's declaration (preparer and
         # approver roles) and, for a correction, the receipt it supersedes.
         return gateway_channel_for_submission(
@@ -1520,11 +1534,7 @@ def check_regulator_status(
     """
     events = _submission_events_asc(db, package)
     latest = _latest_submitted_event(events)
-    if (
-        latest is None
-        or latest.external_ref is None
-        or latest.channel in _UNPOLLABLE_CHANNELS
-    ):
+    if latest is None or latest.external_ref is None or latest.channel in _UNPOLLABLE_CHANNELS:
         raise SubmissionNotPollable(str(package.id))
     config, credentials = _load_channel_context(db, ctx, package.bank_id, latest.channel)
     channel = _build_channel(

@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 from botocore.exceptions import ClientError
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine
+from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
 import app.operator.deps as operator_deps
@@ -25,7 +25,7 @@ from app.core.config import get_operator_settings
 from app.core.key_management import registry
 from app.core.key_management.local import LocalKeyProvider
 from app.core.key_management.types import KeyReference
-from app.models import InstitutionType, Jurisdiction, RegulatoryParameter
+from app.models import InstitutionType, Jurisdiction, OperatorUser, RegulatoryParameter
 from app.operator.features.provision import get_provisioning_clients
 from app.operator.main import create_operator_app
 from app.operator.schemas import TenantRead
@@ -76,9 +76,7 @@ def provision_payload(**overrides: Any) -> dict[str, Any]:
     return payload
 
 
-def bank_id_for(
-    client: TestClient, organization_id: str, *, token: str = DEV_TOKEN
-) -> str:
+def bank_id_for(client: TestClient, organization_id: str, *, token: str = DEV_TOKEN) -> str:
     """The organization's bank — the institution an inspection session examines.
 
     Resolved through the operator's own tenant read rather than assumed, so a
@@ -92,15 +90,19 @@ def bank_id_for(
     return bank_id
 
 
-def start_inspection(
+def start_inspection(  # noqa: PLR0913 - one argument per session attribute
     client: TestClient,
     organization_id: str,
     *,
     mode: str = "consent",
     token: str = DEV_TOKEN,
     bank_id: str | None = None,
+    access: str = "changes",
 ) -> str:
     """Open an ACTIVE Tenant Inspector session and return its session_id.
+
+    Opened for changes unless a test asks for a read-only one, so that tests of a
+    write reach the write; the read-only refusal has its own tests.
 
     The deep per-tenant read endpoints are gated on such a session; tests that
     exercise a 200 read open one first through this helper. The session is bound
@@ -114,11 +116,34 @@ def start_inspection(
             "bank_id": bank_id or bank_id_for(client, organization_id, token=token),
             "reason": "test inspection",
             "mode": mode,
+            "access": access,
         },
         headers=operator_headers(token),
     )
     assert response.status_code == 201, response.text
     return response.json()["session_id"]
+
+
+SECOND_ADMIN = "second.admin@aequoros.com"
+
+
+def second_admin_token() -> str:
+    """A bearer for a second administrator: two-person changes need one to approve."""
+    with operator_deps.get_operator_sessionmaker()() as db:
+        if db.scalar(select(OperatorUser).where(OperatorUser.email == SECOND_ADMIN)) is None:
+            db.add(
+                OperatorUser(
+                    email=SECOND_ADMIN,
+                    display_name="Second Administrator",
+                    role="operator_admin",
+                    is_active=True,
+                )
+            )
+            db.commit()
+    token, _expires = operator_auth.mint_operator_token(
+        email=SECOND_ADMIN, role="operator_admin", secret=OPERATOR_JWT_SECRET
+    )
+    return token
 
 
 def fake_storage_settings() -> StorageEngineSettings:

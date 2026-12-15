@@ -1,8 +1,8 @@
 # pyright: standard
 """Write the OpenAPI contract documents to gateway/contract/ (or check they are fresh).
 
-uv run python scripts/export_openapi.py          # write
-uv run python scripts/export_openapi.py --check  # exit 1 if a committed export is stale
+uv run python -m scripts.export_openapi          # write
+uv run python -m scripts.export_openapi --check  # exit 1 if a committed export is stale
 """
 
 from __future__ import annotations
@@ -25,7 +25,9 @@ def main(argv: list[str]) -> int:
             print(f"wrote {path}")
     if stale:
         print(
-            "stale OpenAPI exports: " + ", ".join(stale) + " (run scripts/export_openapi.py)",
+            "stale OpenAPI exports: "
+            + ", ".join(stale)
+            + " (run python -m scripts.export_openapi)",
             file=sys.stderr,
         )
         return 1

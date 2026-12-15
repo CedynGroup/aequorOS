@@ -25,9 +25,10 @@ three writers show exactly the same numbers.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
-from typing import Any, Literal
+from typing import Any, Final, Literal, cast
 
 from fastapi import HTTPException, status
 
@@ -2943,9 +2944,34 @@ def _bad_value_error(section_code: str, key: str, raw: Any) -> HTTPException:
     )
 
 
-def _resolve_cell(column: ColumnSpec, row: dict[str, Any], section_code: str) -> RenderedCell:
+#: The snapshot stamp of a package whose formula workbook calculates inside the
+#: report tabs (``exports.live_formulas``), set at generation since 2026-12-14.
+WORKBOOK_LAYOUT_KEY: Final = "workbook_layout"
+WORKBOOK_LIVE_FORMULAS: Final = "live_formulas"
+#: Metadata key of the values a formula needs that no report tab shows.
+WORKBOOK_INPUTS_KEY: Final = "workbook_inputs"
+
+
+def has_live_formulas(snapshot: Mapping[str, object] | None) -> bool:
+    """Was this package generated for the live-formula workbook?"""
+    metadata = (snapshot or {}).get("metadata")
+    return (
+        isinstance(metadata, dict)
+        and cast("dict[str, object]", metadata).get(WORKBOOK_LAYOUT_KEY) == WORKBOOK_LIVE_FORMULAS
+    )
+
+
+def _resolve_cell(
+    column: ColumnSpec, row: dict[str, Any], section_code: str, *, percent_lines: bool = False
+) -> RenderedCell:
+    """``percent_lines``: a line whose unit is a percentage is one even in a money
+    column (LMTD Tables 5 and 11, NPL write-offs). Without it the GHS '000 scale
+    divided such a line by 1,000. Packages generated before 2026-12-14 keep the
+    figure they were exported with (D-021)."""
     raw = row.get(column.key)
     kind = column.kind
+    if percent_lines and kind == "ghs" and row.get("unit") == "pct":
+        kind = "pct"
     if kind == "auto":
         kind = "pct" if row.get("unit") == "pct" else "ghs"
     if raw is None:
@@ -3171,6 +3197,7 @@ def build_rendered_return(
     template = template_for_snapshot(template, snapshot)
     frozen = template is not requested
     sections_by_code = {section.get("code"): section for section in snapshot.get("sections", [])}
+    percent_lines = has_live_formulas(snapshot)
     rendered_sections: list[RenderedSection] = []
     for layout in template.sections:
         section = sections_by_code.get(layout.section_code)
@@ -3181,7 +3208,8 @@ def build_rendered_return(
         rows = tuple(
             RenderedRow(
                 cells=tuple(
-                    _resolve_cell(column, row, layout.section_code) for column in layout.columns
+                    _resolve_cell(column, row, layout.section_code, percent_lines=percent_lines)
+                    for column in layout.columns
                 )
             )
             for row in section.get("rows", [])

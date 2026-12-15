@@ -859,6 +859,7 @@
       "aqs_audit_verifier": ["SELECT"],
       "aqs_api": ["SELECT"]
     },
+    "operator_gateway_change_requests": {},
     "operator_inspector_sessions": {},
     "operator_users": {},
     "organization_owner_assignments": {

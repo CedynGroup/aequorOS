@@ -1,9 +1,12 @@
 """Supervisor accounts of the gateway's own identity provider.
 
 Passwords are held only as Argon2id hashes (RFC 9106 parameters from argon2-cffi).
-A wrong password counts against the account; ``idp_max_failed_attempts`` in a row lock
-it for ``idp_lockout_minutes``. Every sign-in, successful or refused, is written to the
-tamper-evident audit log. Accounts are disabled, never deleted.
+A wrong password or authenticator code counts against the account;
+``idp_max_failed_attempts`` in a row lock it for ``idp_lockout_minutes``. The count starts
+again only when a sign-in is complete, never on a right password alone: that would let
+whoever holds the password guess codes without ever being locked out. Every sign-in,
+successful or refused, is written to the tamper-evident audit log. Accounts are disabled,
+never deleted.
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ from typing import Literal
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
+from pydantic import JsonValue
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -33,7 +37,7 @@ MIN_PASSWORD_LENGTH = 12
 SIGN_IN_VIA = "AequorOS Portal sign-in"
 IDENTITY_PROVIDER = Actor("system", "identity-provider", "Identity provider", SIGN_IN_VIA)
 
-Outcome = Literal["signed_in", "incorrect", "locked", "disabled"]
+Outcome = Literal["password_accepted", "incorrect", "locked", "disabled"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,7 +71,7 @@ def account_by_email(session: Session, email: str) -> StaffAccount | None:
     ).first()
 
 
-def _actor(account: StaffAccount) -> Actor:
+def account_actor(account: StaffAccount) -> Actor:
     return Actor(
         "staff",
         account.subject,
@@ -182,11 +186,59 @@ def _verify(stored: str, password: str) -> bool:
         return False
 
 
-def sign_in(session: Session, ctx: AppContext, email: str, password: str) -> SignInResult:
-    """Check one sign-in attempt and record it. The caller commits."""
+def is_locked(ctx: AppContext, account: StaffAccount) -> bool:
+    return account.locked_until is not None and account.locked_until > ctx.clock.now()
+
+
+def record_failure(session: Session, ctx: AppContext, account: StaffAccount, reason: str) -> bool:
+    """Count one wrong password or code; ``True`` when it locked the account."""
     settings = ctx.settings
-    now = ctx.clock.now()
-    account = account_by_email(session, email)
+    account.failed_attempts += 1
+    locked = account.failed_attempts >= settings.idp_max_failed_attempts
+    if locked:
+        account.locked_until = ctx.clock.now() + timedelta(minutes=settings.idp_lockout_minutes)
+        account.failed_attempts = 0
+    _audit(
+        session,
+        ctx,
+        account,
+        "Account locked" if locked else "Sign-in refused",
+        {"reason": reason, "locked": locked},
+    )
+    return locked
+
+
+def _audit(
+    session: Session,
+    ctx: AppContext,
+    account: StaffAccount,
+    action: str,
+    detail: dict[str, JsonValue],
+) -> None:
+    append(
+        session,
+        ctx.keys,
+        ctx.clock,
+        actor=account_actor(account),
+        category="sign_in",
+        action=action,
+        object_type="staff_account",
+        object_ref=account.subject,
+        detail=detail,
+    )
+
+
+def check_password(session: Session, ctx: AppContext, email: str, password: str) -> SignInResult:
+    """Check the first step of a sign-in and record it. The caller commits.
+
+    ``password_accepted`` is not a sign-in: ``complete_sign_in`` follows the second factor.
+    """
+    # Held until commit, so parallel attempts are counted one by one.
+    account = session.scalars(
+        select(StaffAccount)
+        .where(func.lower(StaffAccount.email) == normalise_email(email))
+        .with_for_update()
+    ).first()
     if account is None:
         _ = _verify(_DUMMY_HASH, password)
         append(
@@ -201,65 +253,30 @@ def sign_in(session: Session, ctx: AppContext, email: str, password: str) -> Sig
             detail={"reason": "unknown_account"},
         )
         return SignInResult("incorrect")
-    if account.locked_until is not None and account.locked_until > now:
+    if is_locked(ctx, account):
         _ = _verify(_DUMMY_HASH, password)
-        append(
-            session,
-            ctx.keys,
-            ctx.clock,
-            actor=_actor(account),
-            category="sign_in",
-            action="Sign-in refused",
-            object_type="staff_account",
-            object_ref=account.subject,
-            detail={"reason": "locked"},
-        )
+        _audit(session, ctx, account, "Sign-in refused", {"reason": "locked"})
         return SignInResult("locked", account)
     if not _verify(account.password_hash, password):
-        account.failed_attempts += 1
-        locked = account.failed_attempts >= settings.idp_max_failed_attempts
-        if locked:
-            account.locked_until = now + timedelta(minutes=settings.idp_lockout_minutes)
-            account.failed_attempts = 0
-        append(
-            session,
-            ctx.keys,
-            ctx.clock,
-            actor=_actor(account),
-            category="sign_in",
-            action="Account locked" if locked else "Sign-in refused",
-            object_type="staff_account",
-            object_ref=account.subject,
-            detail={"reason": "incorrect_password", "locked": locked},
-        )
+        locked = record_failure(session, ctx, account, "incorrect_password")
         return SignInResult("locked" if locked else "incorrect", account)
     if account.status != "active":
-        append(
-            session,
-            ctx.keys,
-            ctx.clock,
-            actor=_actor(account),
-            category="sign_in",
-            action="Sign-in refused",
-            object_type="staff_account",
-            object_ref=account.subject,
-            detail={"reason": "disabled"},
-        )
+        _audit(session, ctx, account, "Sign-in refused", {"reason": "disabled"})
         return SignInResult("disabled", account)
     if _HASHER.check_needs_rehash(account.password_hash):
         account.password_hash = _HASHER.hash(password)
+    _audit(session, ctx, account, "Password accepted", {})
+    return SignInResult("password_accepted", account)
+
+
+def complete_sign_in(
+    session: Session, ctx: AppContext, account: StaffAccount, *, second_factor: str | None
+) -> None:
+    """Every factor has been checked: clear the failure count and record the sign-in."""
     account.failed_attempts = 0
     account.locked_until = None
-    account.last_sign_in_at = now
-    append(
-        session,
-        ctx.keys,
-        ctx.clock,
-        actor=_actor(account),
-        category="sign_in",
-        action="Signed in",
-        object_type="staff_account",
-        object_ref=account.subject,
-        detail={"amr": ["pwd"]},
-    )
-    return SignInResult("signed_in", account)
+    account.last_sign_in_at = ctx.clock.now()
+    detail: dict[str, JsonValue] = {"amr": ["pwd", "mfa"] if second_factor else ["pwd"]}
+    if second_factor:
+        detail["second_factor"] = second_factor
+    _audit(session, ctx, account, "Signed in", detail)

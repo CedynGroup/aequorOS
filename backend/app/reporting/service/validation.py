@@ -1,6 +1,6 @@
 """Package validation pipeline (docs/regulatory_reporting.md §5, ``validation.py``).
 
-Three deterministic rules run over the generated snapshot:
+Four deterministic rules run over the generated snapshot:
 
 1. **Completeness** — every declared (non-optional) section carries rows and
    the snapshot header fields are present. The headline ``totals`` block is one
@@ -18,6 +18,10 @@ Three deterministic rules run over the generated snapshot:
    not cover — no counterpart in the prior package, or a non-numeric value —
    are listed by name, and the clean-run finding states how many totals were
    actually compared rather than issuing a blanket all-clear (P0-14).
+4. **Minimums in force** — a capital ratio is never filed against a minimum
+   weaker than the governed one at the reporting date. A run computed before a
+   minimum was governed carries the older value, and its "Compliant" column
+   then states a pass the regulator's rule does not support.
 
 Additionally, generators may record advisory notes at generation time in
 ``snapshot.metadata.generation_findings`` (for example the Large Exposures
@@ -34,7 +38,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 from fastapi import HTTPException, status
@@ -42,7 +46,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import TenantContext
-from app.identity.public import get_bank_or_404
+from app.identity.public import Bank, get_bank_or_404
+from app.policy.public import regulatory_parameters
 from app.reporting.models.packages import RegulatoryPackage
 from app.reporting.schemas.packages import RegulatoryPackageRead
 from app.reporting.service.common import (
@@ -52,7 +57,7 @@ from app.reporting.service.common import (
 from app.reporting.service.provenance import ReportAuthority
 from app.services.audit import record_event
 
-RULE_VERSION = "regulatory-package-validation-v1.3.0"
+RULE_VERSION = "regulatory-package-validation-v1.4.0"
 #: The version of a FAMILY's own ruleset, stamped alongside ``rule_version``
 #: when that family's hook contributed findings. Separate from RULE_VERSION on
 #: purpose: a change to the ICAAP rules must not move the generic version and
@@ -62,6 +67,7 @@ COMPLETENESS_RULE = "package.sections_complete"
 CONSISTENCY_RULE = "package.totals_consistent"
 MOVEMENT_RULE = "package.prior_period_movement"
 GENERATION_NOTES_RULE = "package.generation_notes"
+MINIMUM_RULE = "package.minimum_in_force"
 _GENERATION_NOTE_SEVERITIES = ("INFO", "WARNING")
 MOVEMENT_THRESHOLD_PCT = Decimal("25")
 _MOVEMENT_STATUSES = ("submitted", "acknowledged")
@@ -382,6 +388,60 @@ def _movement_findings(db: Session, package: RegulatoryPackage) -> list[dict[str
     return findings
 
 
+#: The capital return's ratio rows, and the governed minimum each is held to.
+_RATIO_MINIMUM_CODES: dict[str, str] = {
+    "12.1": "cet1_min",
+    "12.2": "tier1_min",
+    "12.3": "car_min",
+    "12.4": "leverage_min",
+}
+
+
+def _minimum_findings(db: Session, package: RegulatoryPackage) -> list[dict[str, str]]:
+    """ERROR for each capital ratio printed against a minimum weaker than the rule.
+
+    A stricter minimum is the board's right and passes. A weaker one can only come
+    from a run computed before the rule was governed: recalculating applies it.
+    """
+    sections = cast(list[dict[str, object]], package.snapshot.get("sections") or [])
+    rows = [
+        row
+        for section in sections
+        if section.get("code") == "capital_ratios"
+        for row in cast(list[dict[str, object]], section.get("rows") or [])
+        if row.get("code") in _RATIO_MINIMUM_CODES
+    ]
+    if not rows:
+        return []
+    bank = db.get(Bank, package.bank_id)
+    if bank is None:
+        return []
+    findings: list[dict[str, str]] = []
+    for row in rows:
+        printed = _decimal_or_none(row.get("minimum_pct"))
+        governed = regulatory_parameters.try_resolve(
+            db,
+            bank,
+            _RATIO_MINIMUM_CODES[str(row.get("code"))],
+            as_of=package.reporting_date,
+            record=False,
+        )
+        required = None if governed is None else governed.normalized_value
+        if printed is None or required is None or printed >= required:
+            continue
+        findings.append(
+            _finding(
+                MINIMUM_RULE,
+                "ERROR",
+                f"{row.get('description')} is measured against a minimum of "
+                f"{printed.normalize():f}%, but the minimum in force on "
+                f"{package.reporting_date.isoformat()} is {required.normalize():f}%. Run the "
+                "capital calculation again for this reporting date, then regenerate the return.",
+            )
+        )
+    return findings
+
+
 def _generation_note_findings(snapshot: dict[str, Any]) -> list[dict[str, str]]:
     """Fold generator-recorded advisory notes into the report (INFO/WARNING only)."""
     metadata = snapshot.get("metadata") or {}
@@ -417,6 +477,7 @@ def run_validation_rules(db: Session, package: RegulatoryPackage) -> list[dict[s
         *_completeness_findings(package.snapshot),
         *_consistency_findings(package.snapshot),
         *_movement_findings(db, package),
+        *_minimum_findings(db, package),
         *_generation_note_findings(package.snapshot),
         *family_hooks.validation_findings(db, package),
     ]

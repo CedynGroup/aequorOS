@@ -60,6 +60,11 @@ import { fmtDateUTC, fmtTimestamp, isoDate, shortId } from "@/lib/api/values";
 import { isApiError } from "@/lib/api/client";
 import { filingAuthorityFor } from "@/lib/submissions/filingAuthority";
 import {
+  handOffNotice,
+  transmitStageCopy,
+} from "@/lib/submissions/handOffNotice";
+import StageWaitingNotice from "@/components/submissions/StageWaitingNotice";
+import {
   FAMILY_LABELS,
   RehearsalNotice,
   RehearsalPill,
@@ -160,7 +165,9 @@ export default function ApprovalsPage() {
     queue.find((pkg) => pkg.id === selectedId) ?? queue[0] ?? null;
 
   /** Only a return still in the chain waits on an officer; a filed one is counted apart. */
-  function queueSubtitle(rows: readonly RegulatoryPackageSummaryRead[]): string {
+  function queueSubtitle(
+    rows: readonly RegulatoryPackageSummaryRead[],
+  ): string {
     const filed = rows.filter(
       (pkg) => pkg.status === "submitted" || pkg.status === "acknowledged",
     ).length;
@@ -305,7 +312,13 @@ export default function ApprovalsPage() {
             )}
           </SectionCard>
 
-          {selected && <DecidePanel bankId={bankId!} pkg={selected} />}
+          {selected && (
+            <DecidePanel
+              bankId={bankId!}
+              bankName={bank?.name}
+              pkg={selected}
+            />
+          )}
         </QueryBoundary>
       </PageContainer>
     </>
@@ -328,15 +341,19 @@ function correctionRequestsFor(
     .map((query) => ({
       number: query.number,
       dueAt: query.dueAt ? new Date(query.dueAt) : null,
-      body: query.messages.find((message) => message.author === "supervisor")?.body ?? "",
+      body:
+        query.messages.find((message) => message.author === "supervisor")
+          ?.body ?? "",
     }));
 }
 
 function DecidePanel({
   bankId,
+  bankName,
   pkg,
 }: {
   bankId: string;
+  bankName?: string;
   pkg: RegulatoryPackageSummaryRead;
 }) {
   const { effectiveAuthority, profile } = useUserProfile();
@@ -372,6 +389,8 @@ function DecidePanel({
       : !filingAuthority.mayApprove);
   const currentStageTitle =
     currentStage?.title ?? pkg.currentStageTitle ?? "the current review stage";
+  // Approving and sending on are two acts. Between them the return waits on the
+  // officer who approved it, and whoever is next needs to know that.
   const stageDecision = useDecidePackageFilingStage(bankId);
   const handOff = useHandOffPackageFilingStage(bankId);
   const filingSetQuery = usePackageFilingSet(bankId, pkg.id, atTransmitStage);
@@ -660,23 +679,18 @@ function DecidePanel({
             }
             regulatorRequests={correctionRequestsFor(
               regulatorQueries.data?.items ?? [],
-              [...filedEvents].reverse().find((event) => event.event === "submitted")
-                ?.externalRef ?? null,
+              [...filedEvents]
+                .reverse()
+                .find((event) => event.event === "submitted")?.externalRef ??
+                null,
             )}
           />
         ) : stageNotMine ? (
-          <div
-            data-testid={stageTransmits ? "with-validator" : "with-approver"}
-            className="rounded-sm border border-border-light bg-surface px-3.5 py-3"
-          >
-            <p className="text-body font-medium text-navy">
-              This return is with {currentStageTitle}.
-            </p>
-            <p className="mt-1 text-caption leading-relaxed text-navy/85">
-              Another officer is responsible for this stage&apos;s decision.
-              There is nothing for you to do here.
-            </p>
-          </div>
+          <StageWaitingNotice
+            chain={chain}
+            currentStageTitle={currentStageTitle}
+            transmitStage={stageTransmits}
+          />
         ) : atTransmitStage ? (
           // The transmitting stage. The act is not "approve and hand on" — it
           // is the filing itself, so it gets the filing's own confirmation:
@@ -690,8 +704,7 @@ function DecidePanel({
               This return is with you as Validator.
             </p>
             <p className="mt-1 text-caption leading-relaxed text-navy/85">
-              Approving it files it with {centralBankName()}. Read the figures
-              below first — after this it cannot be recalled.
+              {transmitStageCopy(handOffNotice(chain), centralBankName())}
             </p>
             {/* The same three acts as the Approver, ending in the filing:
                 Approve, Reject, Transmit. Transmit is unavailable until the
@@ -1075,7 +1088,7 @@ function DecidePanel({
               returnCode: pkg.returnCode,
               returnName: pkg.returnCode,
               reportingDate: fmtDateUTC(pkg.reportingDate),
-              institutionName: pkg.bankId,
+              institutionName: bankName ?? pkg.bankId,
               deadline: null,
               channelLabel: regShort(),
               isSimulated: false,

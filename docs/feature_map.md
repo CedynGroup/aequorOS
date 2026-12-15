@@ -363,13 +363,13 @@ fixes.
 
 ### Inspector sessions
 
-Opens a time-boxed, audited, read-only inspection of one tenant.
+Opens a time-boxed, audited inspection of one bank: read-only, or allowing changes to it.
 
 - **Reach**: an operator with inspector authority; the same
   `IMPERSONATION_JWT_SECRET` on both APIs and `BANK_APP_BASE_URL` set to the
   running dashboard origin.
 - **Control**: `POST /operator/v1/inspector/sessions` (`organization_id`, `bank_id`,
-  `reason`, `support_reference`, `mode`, `ttl_minutes`); `POST .../{session_id}/act-token` hands off to the
+  `reason`, `support_reference`, `mode`, `access`, `ttl_minutes`); `POST .../{session_id}/act-token` hands off to the
   dashboard; `POST .../{session_id}/end` closes it.
 - **Check**: `GET /operator/v1/inspector/sessions` lists the session you opened as active;
   the act-token response carries a `dashboard_url` matching the running
@@ -644,21 +644,27 @@ Lists and enrols the institutions on the AequorOS Reporting Gateway.
 
 - **Reach**: sign in with operator administration authority and open
   `/reporting-gateway` (**Reporting Gateway** in the rail).
-- **Control**: enrol an institution that files with its own software by code, name
-  and type; open its page to relay its certificate request and public signing keys,
-  or retire a signing key. AequorOS client banks are enrolled from their tenant page
-  instead, under **AequorOS Reporting Gateway**.
+- **Control**: ask to enrol an institution that files with its own software by code,
+  name, type and reporting contact; open its page to ask for an API client or a
+  signature key from its public material, or to mark it live. A second administrator
+  approves each request under **Requests**; nobody can approve their own. Suspending,
+  revoking and retiring take effect at once. AequorOS client banks are enrolled from
+  their tenant page instead, under **AequorOS Reporting Gateway**, in a session that
+  allows changes to that bank.
 - **Check**: an enrolled institution is listed with its code and, for an AequorOS
   bank, the bank it belongs to; the audit log records
-  `reporting_gateway.institutions_read` and each enrolment act.
+  `reporting_gateway.institutions_read`, each request and each decision. A tenant's
+  gateway status is read from the gateway: only **Active** means the bank can file.
 - **Traps**: needs `REPORTING_GATEWAY_URL` and `REPORTING_GATEWAY_OPERATOR_DIR` on the
   operator API and a running gateway; without them every call says enrolment is not
   configured. Enrolment writes to the gateway's own database.
 - **Depends on**: pages `/reporting-gateway`, `/reporting-gateway/[code]`; operator
   API `GET /operator/v1/reporting-gateway/institutions`,
-  `POST /operator/v1/reporting-gateway/institutions`; files
+  `GET /operator/v1/reporting-gateway/change-requests`,
+  `POST /operator/v1/reporting-gateway/change-requests`; files
   `console/app/(shell)/(developer)/reporting-gateway/page.tsx`,
-  `backend/app/operator/api/reporting_gateway_institutions.py`.
+  `backend/app/operator/api/reporting_gateway_institutions.py`,
+  `backend/app/operator/api/reporting_gateway_changes.py`.
 
 ## Bank dashboard
 

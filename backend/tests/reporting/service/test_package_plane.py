@@ -66,12 +66,20 @@ def test_a_working_kind_reaches_a_regulator_only_by_opting_in_on_both_axes() -> 
             {
                 "bog_form",
                 "capital",
+                "dbk",
                 "fx",
+                "icaap_stress",
+                "icaap_stress_appendix2",
+                "irrbb",
+                "large_exposures",
+                "liquidity",
+                "lmt",
                 "npl_monthly",
                 "sdi_irrbb",
                 "sdi_large_exposures",
                 "sdi_lmt",
                 "sdi_stress_annual",
+                "stress_pack",
             }
         )
     }
@@ -92,7 +100,7 @@ def test_every_return_with_a_formula_workbook_files_it() -> None:
         definition.generator
         for definition in REGISTRY.values()
         if reporting_workflow._produces_working_copy(definition)  # pyright: ignore[reportPrivateUsage]
-        and not definition.generator.startswith("icaap")
+        and definition.generator != "icaap_report"
     }
     admitted = reporting_workflow.WORKING_ARTIFACT_FILING_GENERATORS["xlsx_working"]
     assert builds == admitted

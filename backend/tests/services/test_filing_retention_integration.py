@@ -415,8 +415,11 @@ def test_filing_classification_controls_working_copy_retention(
                 VersionId=version.storage_version_id,
             )["Retention"],
         )["Mode"]
+        # The seeded package carries the formula-workbook stamp, so a return
+        # that files its formula workbook (an official form, or an SDI packet)
+        # retains it with the record; the ICAAP Word draft never files.
         expected = version.kind == "pdf" or (
-            return_code == "BSD2" and version.kind == "xlsx_working"
+            return_code in {"BSD2", "SDI-LMT-MONTHLY"} and version.kind == "xlsx_working"
         )
         assert (mode == "COMPLIANCE") == expected
 

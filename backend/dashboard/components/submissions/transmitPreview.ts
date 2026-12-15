@@ -75,6 +75,13 @@ export const ROLE_COPY: Record<FilingRole, { label: string; tone: Tone }> = {
   data: { label: 'Machine-readable sections', tone: 'plain' },
 };
 
+/** What the file is. A record no officer signed is not called a signed one. */
+export function roleLabel(entry: FilingSetEntry): string {
+  return entry.role === 'signed_record' && !entry.signatureCount
+    ? 'The record of truth'
+    : ROLE_COPY[entry.role].label;
+}
+
 export const TONE_CLASS: Record<Tone, string> = {
   ok: 'text-positive',
   warn: 'text-warning',

@@ -31,11 +31,21 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_operator_settings, get_settings
-from app.core.key_management.signing import generate_p256_key, private_key_pem, public_jwk
+from app.core.key_management.signing import (
+    generate_p256_key,
+    jwk_thumbprint,
+    private_key_pem,
+    public_jwk,
+)
 from app.models import RegulatoryChannelConfig
 from app.operator.api.reporting_gateway import get_reporting_gateway_transport
 from app.operator.models import OperatorAuditLog
-from tests.operator.conftest import operator_headers, provision_payload
+from tests.operator.conftest import (
+    operator_headers,
+    provision_payload,
+    second_admin_token,
+    start_inspection,
+)
 from tests.operator.test_reporting_gateway_enrolment_integration import (
     BASE_URL,
     ISSUED,
@@ -46,6 +56,7 @@ from tests.operator.test_reporting_gateway_enrolment_integration import (
 from tests.support.factories.outbound import stub_public_dns
 
 _ROOT = "/operator/v1/reporting-gateway/institutions"
+_CHANGES = "/operator/v1/reporting-gateway/change-requests"
 _CODE = re.compile(r"^/ops/api/institutions/(\d{4})(/.*)?$")
 
 
@@ -255,55 +266,93 @@ def test_list_shows_every_institution_and_which_are_aequoros_banks(
     assert _actions(operator_db)[-1] == "reporting_gateway.institutions_read"
 
 
-def test_outside_institution_is_enrolled_issued_a_client_and_given_a_key(
-    operator_client: TestClient, operator_db: Session, ops: OpsGateway
-) -> None:
-    enrolled = operator_client.post(
-        _ROOT,
-        json={
-            "code": "0301",
+def _ask(client: TestClient, change: dict[str, object]):
+    return client.post(
+        _CHANGES,
+        json={"change": {"reason": "Onboarding an outside institution", **change}},
+        headers=operator_headers(),
+    )
+
+
+def _approve(client: TestClient, request_id: object):
+    return client.post(
+        f"{_CHANGES}/{request_id}/approve",
+        json={"note": "Confirmed with the institution by telephone"},
+        headers=operator_headers(second_admin_token()),
+    )
+
+
+def _change(client: TestClient, change: dict[str, object]) -> dict[str, object]:
+    """Ask as one administrator, approve as another."""
+    asked = _ask(client, change)
+    assert asked.status_code == 201, asked.text
+    approved = _approve(client, asked.json()["id"])
+    assert approved.status_code == 200, approved.text
+    return cast(dict[str, object], approved.json())
+
+
+def _enrolment(code: str = "0301") -> dict[str, object]:
+    return {
+        "kind": "institution_enrolment",
+        "institution": {
+            "code": code,
             "name": "Outside Bank",
             "type": "rural_bank",
             "contacts": [{"role": "Compliance", "name": "Kofi Boateng", "email": "k@o.test"}],
         },
-        headers=operator_headers(),
-    )
-    assert enrolled.status_code == 200, enrolled.text
-    assert enrolled.json()["status"] == "enrolled"
+    }
+
+
+def _client_issue(key: ec.EllipticCurvePrivateKey, jwk_of: ec.EllipticCurvePrivateKey):
+    return {
+        "kind": "client_issue",
+        "institution_code": "0301",
+        "client": {
+            "environment": "sandbox",
+            "csr_pem": _csr(key),
+            "public_jwk": public_jwk(jwk_of.public_key(), "outside-client-1"),
+        },
+    }
+
+
+def test_outside_institution_is_enrolled_issued_a_client_and_given_a_key(
+    operator_client: TestClient, operator_db: Session, ops: OpsGateway
+) -> None:
+    assert _change(operator_client, _enrolment())["status"] == "approved"
+    assert ops.institutions["0301"]["status"] == "enrolled"
 
     # The institution makes its own key pair; only public material reaches AequorOS.
     client_key = generate_p256_key()
-    issued = operator_client.post(
-        f"{_ROOT}/0301/clients",
-        json={
-            "environment": "sandbox",
-            "csr_pem": _csr(client_key),
-            "public_jwk": public_jwk(client_key.public_key(), "outside-client-1"),
-        },
-        headers=operator_headers(),
-    )
-    assert issued.status_code == 200, issued.text
-    assert issued.json()["client_id"] == "0301-client-1"
-    assert "BEGIN CERTIFICATE" in issued.json()["certificate_pem"]
+    issued = _change(operator_client, _client_issue(client_key, client_key))
+    assert issued["key_thumbprint"] == jwk_thumbprint(client_key.public_key())
+    result = cast(dict[str, object], issued["result"])
+    assert result["client_id"] == "0301-client-1"
+    assert "BEGIN CERTIFICATE" in str(result["certificate_pem"])
 
     signing_key = generate_p256_key()
-    keyed = operator_client.post(
-        f"{_ROOT}/0301/signing-keys",
-        json={
-            "kid": "outside-sign-2026",
-            "public_jwk": public_jwk(signing_key.public_key(), "outside-sign-2026"),
+    _ = _change(
+        operator_client,
+        {
+            "kind": "signing_key",
+            "institution_code": "0301",
+            "signing_key": {
+                "kid": "outside-sign-2026",
+                "public_jwk": public_jwk(signing_key.public_key(), "outside-sign-2026"),
+            },
         },
-        headers=operator_headers(),
     )
-    assert keyed.status_code == 200, keyed.text
-    assert [key["kid"] for key in keyed.json()["signing_keys"]] == ["outside-sign-2026"]
+    keys = cast(list[dict[str, object]], ops.institutions["0301"]["signing_keys"])
+    assert [key["kid"] for key in keys] == ["outside-sign-2026"]
+    _ = _change(operator_client, {"kind": "go_live", "institution_code": "0301"})
+    assert ops.institutions["0301"]["status"] == "live"
 
-    live = operator_client.post(
+    # Stopping an institution is one person's act: it must not wait for a second.
+    suspended = operator_client.post(
         f"{_ROOT}/0301/status",
         json={"status": "suspended", "reason": "Testing the suspension path"},
         headers=operator_headers(),
     )
-    assert live.json()["status"] == "suspended"
+    assert suspended.json()["status"] == "suspended"
     revoked = operator_client.post(
         f"{_ROOT}/0301/clients/0301-client-1/revoke",
         json={"reason": "Key rotation"},
@@ -311,51 +360,93 @@ def test_outside_institution_is_enrolled_issued_a_client_and_given_a_key(
     )
     assert revoked.json()["clients"][0]["revoked"] is True
     assert _actions(operator_db) == [
-        "reporting_gateway.institution_enrolled",
-        "reporting_gateway.client_issued",
-        "reporting_gateway.signing_key_registered",
+        "reporting_gateway.institution_enrolment_requested",
+        "reporting_gateway.institution_enrolment_approved",
+        "reporting_gateway.client_issue_requested",
+        "reporting_gateway.client_issue_approved",
+        "reporting_gateway.signing_key_requested",
+        "reporting_gateway.signing_key_approved",
+        "reporting_gateway.go_live_requested",
+        "reporting_gateway.go_live_approved",
         "reporting_gateway.institution_status_changed",
         "reporting_gateway.client_revoked",
     ]
     issued_row = operator_db.scalar(
-        select(OperatorAuditLog).where(OperatorAuditLog.action == "reporting_gateway.client_issued")
+        select(OperatorAuditLog).where(
+            OperatorAuditLog.action == "reporting_gateway.client_issue_approved"
+        )
     )
     assert issued_row is not None
+    assert issued_row.detail["client_id"] == "0301-client-1"
     assert "BEGIN" not in json.dumps(issued_row.detail)
+
+
+def test_one_administrator_cannot_let_an_institution_file(
+    operator_client: TestClient, ops: OpsGateway
+) -> None:
+    asked = _ask(operator_client, _enrolment())
+    assert asked.json()["can_approve"] is False
+
+    own = operator_client.post(
+        f"{_CHANGES}/{asked.json()['id']}/approve", json={}, headers=operator_headers()
+    )
+
+    assert own.status_code == 403
+    assert ops.institutions == {}
+    live = operator_client.post(
+        f"{_ROOT}/0301/status",
+        json={"status": "live", "reason": "Straight to live"},
+        headers=operator_headers(),
+    )
+    assert live.status_code == 422
+
+
+def test_a_bank_enrolment_is_decided_only_on_its_tenant_page(
+    operator_client: TestClient, operator_db: Session, ops: OpsGateway
+) -> None:
+    """The channel-wide route must not be a way round the bank's inspection session."""
+    provisioned = operator_client.post(
+        "/operator/v1/tenants", json=provision_payload(), headers=operator_headers()
+    ).json()
+    org_id, bank_id = str(provisioned["organization_id"]), str(provisioned["bank_id"])
+    start_inspection(operator_client, org_id)
+    asked = operator_client.post(
+        f"/operator/v1/tenants/{org_id}/banks/{bank_id}/reporting-gateway/enrolment-requests",
+        json={
+            "institution_code": "0142",
+            "contacts": [{"role": "Compliance", "name": "Ama Mensah", "email": "a@b.test"}],
+            "reason": "Onboarding",
+        },
+        headers=operator_headers(),
+    )
+    request_id = asked.json()["enrolment_request"]["id"]
+    listed = operator_client.get(_CHANGES, headers=operator_headers()).json()["items"]
+    assert [item["id"] for item in listed] == [request_id]
+
+    assert _approve(operator_client, request_id).status_code == 404
+    assert ops.institutions == {}
 
 
 def test_the_gateways_reason_reaches_staff_and_the_refusal_is_audited(
     operator_client: TestClient, operator_db: Session, ops: OpsGateway
 ) -> None:
-    operator_client.post(
-        _ROOT,
-        json={"code": "0301", "name": "Outside Bank", "type": "rural_bank"},
-        headers=operator_headers(),
-    )
-    mismatched = operator_client.post(
-        f"{_ROOT}/0301/clients",
-        json={
-            "environment": "sandbox",
-            "csr_pem": _csr(generate_p256_key()),
-            "public_jwk": public_jwk(generate_p256_key().public_key(), "other"),
-        },
-        headers=operator_headers(),
-    )
+    _ = _change(operator_client, _enrolment())
+    asked = _ask(operator_client, _client_issue(generate_p256_key(), generate_p256_key()))
+
+    mismatched = _approve(operator_client, asked.json()["id"])
+
     assert mismatched.status_code == 502
     assert "must equal the JWKS key" in mismatched.json()["error"]["message"]
-    assert _actions(operator_db)[-1] == "reporting_gateway.client_issued_failed"
+    assert _actions(operator_db)[-1] == "reporting_gateway.change_failed"
 
 
 def test_an_aequoros_bank_is_managed_from_its_tenant_page(
     operator_client: TestClient, operator_db: Session, ops: OpsGateway
 ) -> None:
     _link_bank(operator_client, operator_db, "0142")
-    refused = operator_client.post(
-        _ROOT,
-        json={"code": "0142", "name": "Someone Else", "type": "universal_bank"},
-        headers=operator_headers(),
-    )
+
+    refused = _ask(operator_client, _enrolment("0142"))
+
     assert refused.status_code == 409
     assert "Enrol it from its tenant page" in refused.json()["error"]["message"]
     assert ops.institutions == {}
-    assert _actions(operator_db)[-1] == "reporting_gateway.institution_enrolled_failed"

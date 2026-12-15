@@ -92,9 +92,27 @@ class GatewayEnrolmentRequest(ClosedModel):
     """
 
     institution_code: str | None = Field(default=None, pattern=r"^\d{4}$")
-    contacts: list[GatewayContact] = Field(default_factory=list, max_length=10)
+    #: Whom the regulator and AequorOS call about this bank's filings.
+    contacts: list[GatewayContact] = Field(min_length=1, max_length=10)
 
 
+#: Where a bank's connection stands, from AequorOS' record *and* the gateway's own:
+#: ``pending`` is registered without a passed test; ``not_on_gateway`` and
+#: ``out_of_step`` mean the gateway does not hold what AequorOS recorded;
+#: ``unconfirmed`` means the gateway could not be asked.
+type GatewayConnectionState = Literal[
+    "not_enrolled",
+    "pending",
+    "active",
+    "suspended",
+    "not_on_gateway",
+    "out_of_step",
+    "unconfirmed",
+]
+#: Whether the scheduled certificate check covers this bank, or why it does not.
+type GatewayRenewalCoverage = Literal[
+    "running", "awaiting_first_check", "overdue", "switched_off", "other_gateway"
+]
 type GatewayRenewalStatus = Literal[
     "in_progress", "failed", "revocation_pending", "complete", "cancelled"
 ]
@@ -150,6 +168,12 @@ class GatewayEnrolmentRead(ClosedModel):
     #: When the staff plane's scheduled check last looked at this bank.
     last_renewal_check_at: datetime | None = None
     certificate_renewal: GatewayCertificateRenewalRead | None = None
+    state: GatewayConnectionState = "not_enrolled"
+    #: What the gateway answered when this record was read, in words.
+    state_detail: str | None = None
+    #: When the bank's present connection first passed a test; unset, it cannot file.
+    connection_verified_at: datetime | None = None
+    renewal_coverage: GatewayRenewalCoverage | None = None
 
 
 # --- every institution on the channel (staff console) -------------------------------
@@ -203,7 +227,7 @@ class GatewayInstitutionCreate(ClosedModel):
     code: str = Field(pattern=r"^\d{4}$")
     name: str = Field(min_length=2, max_length=200)
     type: GatewayInstitutionType
-    contacts: list[GatewayContact] = Field(default_factory=list, max_length=10)
+    contacts: list[GatewayContact] = Field(min_length=1, max_length=10)
 
 
 class GatewaySoftware(ClosedModel):
@@ -243,7 +267,13 @@ class GatewaySigningKeyRegister(ClosedModel):
 
 
 class GatewayInstitutionStatusChange(ClosedModel):
+    #: ``live`` only through an approved request; staff may suspend at once.
     status: Literal["live", "suspended"]
+    reason: str = Field(min_length=3, max_length=500)
+
+
+class GatewayInstitutionSuspend(ClosedModel):
+    status: Literal["suspended"]
     reason: str = Field(min_length=3, max_length=500)
 
 

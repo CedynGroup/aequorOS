@@ -315,7 +315,10 @@ def test_sdi_working_xlsx_contains_live_formula_calculations(
 
     assert artifact.kind == "xlsx_working"
     assert artifact.object_path.endswith("SDI-LMT-MONTHLY.working.xlsx")
-    calculations = workbook["Working Calculations"]
+    # The calculations sit in the return's own tabs; the Formula Check tab
+    # carries the banner and recalculates each formula against the filed figure.
+    assert "Working Calculations" not in workbook.sheetnames
+    calculations = workbook["Formula Check"]
     banner = str(calculations["A1"].value)
     assert "FORMULA WORKBOOK" in banner
     # The SDI sheet's banner has to be TRUE. Since 2026-11-23 it is filed with
@@ -328,9 +331,22 @@ def test_sdi_working_xlsx_contains_live_formula_calculations(
     assert reporting_workflow.filing_admits_artifact(
         "xlsx_working", generator=definition.generator
     ), "the banner says it is filed; the filing rule must agree"
-    assert calculations["C13"].data_type == "f"
-    assert str(calculations["C13"].value).startswith("=IFERROR(")
-    assert calculations["E13"].data_type == "f"
+    report_formulas = [
+        cell
+        for sheet in workbook.worksheets
+        if sheet.title not in {"Formula Check", "Inputs"}
+        for row in sheet.iter_rows()
+        for cell in row
+        if cell.data_type == "f"
+    ]
+    assert report_formulas, "the return's own tabs carry formulas"
+    saved = load_workbook(io.BytesIO(payload), data_only=True)
+    verdicts = [
+        row[6]
+        for row in saved["Formula Check"].iter_rows(values_only=True)
+        if len(row) > 6 and row[6] in {"MATCH", "CHECK"}
+    ]
+    assert verdicts and set(verdicts) == {"MATCH"}
 
 
 def test_pdf_export_is_valid_and_nonempty(

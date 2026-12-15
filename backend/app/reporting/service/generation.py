@@ -27,7 +27,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 from fastapi import HTTPException, status
@@ -81,6 +81,9 @@ from app.reporting.service.templates import (
     NOT_MODELLED,
     NOT_STATED,
     TEMPLATE_REVISIONS,
+    WORKBOOK_INPUTS_KEY,
+    WORKBOOK_LAYOUT_KEY,
+    WORKBOOK_LIVE_FORMULAS,
     appendix2_exposure_class_label,
     appendix2_risk_driver_label,
 )
@@ -904,7 +907,11 @@ def _stamp_formula_workbook(definition: ReturnDefinition, snapshot: dict[str, An
     )
 
     if definition.generator in WORKING_ARTIFACT_FILING_GENERATORS.get("xlsx_working", frozenset()):
-        snapshot.setdefault("metadata", {})["formula_workbook"] = "filed"
+        metadata = cast("dict[str, object]", snapshot.setdefault("metadata", {}))
+        metadata["formula_workbook"] = "filed"
+        # Formulas sit in the report tabs themselves since 2026-12-14; a package
+        # generated before keeps the separate calculation tab it was exported with.
+        metadata[WORKBOOK_LAYOUT_KEY] = WORKBOOK_LIVE_FORMULAS
 
 
 def _stamp_basis(snapshot: dict[str, Any], basis: str) -> None:
@@ -1359,6 +1366,9 @@ def _generate_liquidity(
     ]
     sections.append(_headline_comparative_section(totals))
     metadata = _liquidity_metadata(preview)
+    metadata[WORKBOOK_INPUTS_KEY] = regulatory_liquidity.filing_workbook_inputs(
+        db, ctx, bank, period
+    )
     runs = _latest_succeeded_runs_by_scenario(db, ctx, bank, period, MODULE_LIQUIDITY)
     return GeneratedReturn(
         snapshot=_envelope(bank, period, definition, sections, totals, metadata),
@@ -1488,6 +1498,9 @@ def _generate_capital(
         "preview_note": preview.header.preview_note,
         "baseline_run_id": str(preview.run_id),
         "engine_validations": [item.model_dump(mode="json") for item in preview.validations],
+        WORKBOOK_INPUTS_KEY: regulatory_capital.filing_workbook_inputs(
+            db, ctx, bank, period, preview.run_id
+        ),
     }
     baseline = db.get(RegulatoryRun, preview.run_id) if preview.run_id else None
     pending = [] if baseline is None else _pending_minimum_notes(baseline, period.period_end)

@@ -7,7 +7,8 @@ sent, and can test the connection without filing anything. Steps shown:
 
 1. Enrolled by AequorOS: the gateway issued the bank's API client.
 2. Signature key created: the bank's own filing signature key is registered.
-3. Connection tested: a token and the gateway's keys, nothing filed.
+3. Connection tested: a test has passed for the bank's present connection. Until
+   then the bank is registered but cannot file.
 4. Filing live: the first approved package has been sent and receipted.
 """
 
@@ -44,6 +45,7 @@ from app.reporting.schemas.reporting_gateway import (
     GatewayTransmission,
     ReportingGatewayStatus,
 )
+from app.reporting.service import gateway_state
 from app.reporting.service.channel_config import channel_config_row, decrypt_channel_credentials
 from app.reporting.service.channels.errors import ChannelError
 from app.reporting.service.channels.reporting_gateway import (
@@ -113,9 +115,7 @@ def test_connection(db: Session, ctx: TenantContext, bank_id: str) -> GatewayCon
         )
     finally:
         del credentials
-    config = dict(row.config)
-    config["last_connection_test"] = {"at": tested_at.isoformat(), "ok": outcome.ok}
-    row.config = config
+    row.config = gateway_state.with_test_result(row.config, at=tested_at, ok=outcome.ok)
     _audit(db, ctx, row, "gateway_connection_tested", {"ok": outcome.ok})
     db.commit()
     return outcome
@@ -241,7 +241,7 @@ def _status(db: Session, ctx: TenantContext, bank: Bank) -> ReportingGatewayStat
     steps = [
         GatewayStep(key="enrolled", done=connection is not None),
         GatewayStep(key="signing_key_created", done=signing is not None),
-        GatewayStep(key="connection_tested", done=tested_ok is True),
+        GatewayStep(key="connection_tested", done=gateway_state.can_file(config)),
         GatewayStep(key="first_filing", done=bool(transmissions)),
     ]
     return ReportingGatewayStatus(

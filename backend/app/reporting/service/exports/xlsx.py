@@ -26,12 +26,18 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
+from app.reporting.service.exports.live_formulas import (
+    Table,
+    with_saved_results,
+    write_live_formulas,
+)
 from app.reporting.service.exports.text import xml_safe
 from app.reporting.service.templates import (
     ColumnSpec,
     RenderedCell,
     RenderedReturn,
     RenderedRow,
+    has_live_formulas,
 )
 
 _HEADER_FILL = PatternFill(start_color="D9D9D9", end_color="D9D9D9", fill_type="solid")
@@ -54,6 +60,13 @@ _FILED_WORKBOOK_BANNER = (
 _FILED_WORKBOOK_NOTE = (
     "Inputs are copied from the sealed report sheets and the formulas recalculate "
     "from them. Editing a copy changes nothing in the filed return."
+)
+#: The note on the ``Formula Check`` tab of a live-formula workbook, whose report
+#: tabs calculate in place.
+_LIVE_WORKBOOK_NOTE = (
+    "Each calculated cell on the report tabs is a formula; balances, rates and limits are "
+    "numbers. This tab compares every calculated cell with the figure that was filed. "
+    "Editing a copy changes nothing in the filed return."
 )
 
 
@@ -914,6 +927,26 @@ def _working_fx_nop(
     return True
 
 
+#: Returns that had a formula workbook before the live-formula layout. A package of
+#: any other return generated before the layout was exported without one.
+_EARLIER_WORKBOOKS = frozenset(
+    {
+        "CAR-RWA",
+        "FX-NOP",
+        "NPL-MONTHLY",
+        "SDI-IRRBB-QUARTERLY",
+        "SDI-LE-MONTHLY",
+        "SDI-LMT-MONTHLY",
+        "SDI-STRESS-ANNUAL",
+    }
+)
+
+
+def working_copy_exists(return_code: str, snapshot: dict[str, Any]) -> bool:
+    """Does a package with this snapshot have a formula workbook to export?"""
+    return has_live_formulas(snapshot) or return_code in _EARLIER_WORKBOOKS
+
+
 def _formula_workbook_filed(snapshot: dict[str, Any]) -> bool:
     metadata = snapshot.get("metadata")
     return (
@@ -926,6 +959,37 @@ def _mark_filed(sheet: Worksheet) -> None:
     """Restate the header of a workbook that is filed with its return."""
     sheet.cell(row=1, column=1, value=_FILED_WORKBOOK_BANNER)
     sheet.cell(row=3, column=1, value=_FILED_WORKBOOK_NOTE)
+
+
+def _live_formula_tabs(
+    workbook: Workbook,
+    locations: dict[str, _SectionLocation],
+    snapshot: dict[str, Any],
+    used_titles: set[str],
+) -> None:
+    """Formulas in the report tabs themselves (``exports.live_formulas``)."""
+    sections = cast("list[dict[str, Any]]", snapshot.get("sections") or [])
+    codes = {
+        str(section.get("code")): tuple(str(row.get("code")) for row in section.get("rows", []))
+        for section in sections
+    }
+    write_live_formulas(
+        workbook,
+        {
+            code: Table(
+                sheet=cast(Worksheet, workbook[location.sheet_title]),
+                columns=location.columns,
+                codes=codes[code],
+                first_row=location.first_data_row,
+                total_row=location.total_row,
+            )
+            for code, location in locations.items()
+        },
+        snapshot,
+        heading=(_FILED_WORKBOOK_BANNER, _LIVE_WORKBOOK_NOTE),
+        inputs_title=_sheet_title("Inputs", used_titles),
+        check_title=_sheet_title("Formula Check", used_titles),
+    )
 
 
 def _working_calculations_sheet(
@@ -1044,13 +1108,17 @@ def render_xlsx(
     used_titles: set[str] = {"Return Metadata"}
     _metadata_sheet(workbook, rendered)
     locations = _section_sheets(workbook, rendered, used_titles)
-    if working_copy and snapshot is not None:
+    live = working_copy and has_live_formulas(snapshot)
+    if live and snapshot is not None:
+        _live_formula_tabs(workbook, locations, snapshot, used_titles)
+    elif working_copy and snapshot is not None:
         _working_calculations_sheet(workbook, rendered, locations, snapshot, used_titles)
     _provenance_sheet(workbook, rendered, used_titles)
 
     buffer = io.BytesIO()
     workbook.save(buffer)
-    return _normalize_zip(buffer.getvalue(), pinned)
+    payload = buffer.getvalue()
+    return _normalize_zip(with_saved_results(payload) if live else payload, pinned)
 
 
-__all__ = ["normalize_zip", "render_xlsx"]
+__all__ = ["normalize_zip", "render_xlsx", "working_copy_exists"]

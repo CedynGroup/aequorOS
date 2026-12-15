@@ -368,11 +368,10 @@ def test_submit_mints_the_full_filing_pack_when_no_artifacts(
     assert submitted.status == "submitted"
     # The FULL pack, not just the required format (founder decision
     # 2026-09-20): a supervisor receives the same set every time, rather than
-    # whatever the preparer happened to export plus one minted format. This
-    # return renders no live-formula workbook — neither an official regulator
-    # template nor an AequorOS calculation sheet — so nothing is minted for
-    # that kind and nothing is withheld either.
-    assert exporter_calls == ["xlsx", "pdf", "csv"]
+    # whatever the preparer happened to export plus one minted format. Since
+    # 2026-12-14 every return with a formula workbook files it too, this one
+    # included.
+    assert exporter_calls == ["xlsx", "pdf", "xlsx_working", "csv"]
 
     events = workflow.list_submission_events(db_session, MAKER, SAMPLE_BANK_ID, package.id)
     assert events.total == 1
@@ -383,14 +382,14 @@ def test_submit_mints_the_full_filing_pack_when_no_artifacts(
     assert event.external_ref == "LCRN00001"
     assert event.detail["sandbox"] is True
     assert event.detail["note"] == SANDBOX_NOTE
-    assert event.detail["auto_exported_kinds"] == ["xlsx", "pdf", "csv"]
+    assert event.detail["auto_exported_kinds"] == ["xlsx", "pdf", "xlsx_working", "csv"]
 
     # A second submit must not re-export: the pack already exists.
     with pytest.raises(HTTPException):
         workflow.submit_package_via_channel(
             db_session, MAKER, SAMPLE_BANK_ID, package.id, channel_override="orass_sandbox"
         )
-    assert exporter_calls == ["xlsx", "pdf", "csv"]
+    assert exporter_calls == ["xlsx", "pdf", "xlsx_working", "csv"]
 
 
 def test_submit_then_poll_acknowledges(db_session: Session, exporter_calls: list[str]) -> None:

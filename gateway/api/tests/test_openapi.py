@@ -11,8 +11,8 @@ from app.openapi_export import CONTRACT_DIR, exported
 def test_committed_exports_are_fresh() -> None:
     for name, text in exported().items():
         path = CONTRACT_DIR / name
-        assert path.exists(), f"{name} missing: run scripts/export_openapi.py"
-        assert path.read_text() == text, f"{name} is stale: run scripts/export_openapi.py"
+        assert path.exists(), f"{name} missing: run python -m scripts.export_openapi"
+        assert path.read_text() == text, f"{name} is stale: run python -m scripts.export_openapi"
 
 
 def test_exports_cover_the_contract_paths() -> None:

@@ -59,6 +59,7 @@
     "components/submissions/transmitPreview.ts",
     "lib/submissions/filedArtifacts.ts",
     "lib/submissions/certificationSummary.ts",
+    "lib/submissions/handOffNotice.ts",
     "lib/api/grantRequirements.ts",
     "lib/api/sodDecision.ts",
     "lib/api/icaapFilingNormalize.ts",

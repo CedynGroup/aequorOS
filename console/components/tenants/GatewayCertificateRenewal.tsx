@@ -26,8 +26,8 @@ import {
   certificateState,
   isCancellable,
   isUnfinished,
-  scheduledCheckRunning,
 } from "@/lib/gateway-renewal";
+import { RENEWAL_COVERAGE } from "@/lib/gateway-enrolment";
 import {
   Button,
   Chip,
@@ -83,11 +83,14 @@ export function GatewayCertificateRenewal({
   orgId,
   bankId,
   enrolment,
+  allowed,
   onChanged,
 }: {
   orgId: string;
   bankId: string;
   enrolment: ReportingGatewayEnrolment;
+  /** False while the reader's session does not allow changes to this bank. */
+  allowed: boolean;
   onChanged: (result: ReportingGatewayEnrolment) => void;
 }) {
   const [reason, setReason] = useState("");
@@ -98,8 +101,9 @@ export function GatewayCertificateRenewal({
   const now = Date.now();
   const renewal = enrolment.certificate_renewal ?? null;
   const state = certificateState(enrolment, now);
-  const checkRunning = scheduledCheckRunning(enrolment, now);
-  const reasonValid = reason.trim().length >= 3;
+  const coverage = enrolment.renewal_coverage ?? null;
+  const checkRunning = coverage === "running";
+  const reasonValid = allowed && reason.trim().length >= 3;
 
   async function act(kind: "renew" | "cancel") {
     if (!reasonValid) return;
@@ -162,8 +166,14 @@ export function GatewayCertificateRenewal({
               Running · last checked {fmtTs(enrolment.last_renewal_check_at)}
             </span>
           ) : (
-            <span className="text-warning">
-              Not running for this bank — renew it here before it is due
+            <span
+              className={
+                coverage === "awaiting_first_check" ? undefined : "text-warning"
+              }
+            >
+              {coverage
+                ? RENEWAL_COVERAGE[coverage]
+                : "Not known: the gateway could not be checked"}
             </span>
           )}
         </FieldRow>
@@ -187,7 +197,7 @@ export function GatewayCertificateRenewal({
           htmlFor="gateway-renewal-reason"
           hint="Recorded with the renewal in the bank's audit trail and the staff log."
           error={
-            reason !== "" && !reasonValid
+            reason !== "" && reason.trim().length < 3
               ? "Give a reason of at least three characters."
               : undefined
           }
@@ -198,6 +208,7 @@ export function GatewayCertificateRenewal({
             placeholder="e.g. Annual renewal ahead of expiry"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
+            disabled={!allowed}
           />
         </Field>
         <div className="flex flex-wrap gap-2">

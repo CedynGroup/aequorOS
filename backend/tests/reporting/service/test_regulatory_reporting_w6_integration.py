@@ -399,14 +399,17 @@ def test_the_gateway_cannot_be_the_default_until_the_bank_is_enrolled(
             db_session, MAKER, SAMPLE_BANK_ID, FilingProfilePut(default_channel="reporting_gateway")
         )
     assert refused.value.status_code == 422
-    assert "Ask your AequorOS team to enrol it" in str(refused.value.detail)
+    assert "Ask your AequorOS team to enrol the bank" in str(refused.value.detail)
 
     db_session.add(
         RegulatoryChannelConfig(
             organization_id=DEMO_ORG_ID,
             bank_id=SAMPLE_BANK_ID,
             channel="reporting_gateway",
-            config={"enrolled_at": "2026-11-21T12:00:00+00:00"},
+            config={
+                "enrolled_at": "2026-11-21T12:00:00+00:00",
+                "connection_verified_at": "2026-11-21T12:00:00+00:00",
+            },
         )
     )
     db_session.commit()
@@ -428,7 +431,10 @@ def test_the_default_channel_replaces_only_the_electronic_returns_route(
             organization_id=DEMO_ORG_ID,
             bank_id=SAMPLE_BANK_ID,
             channel="reporting_gateway",
-            config={"enrolled_at": "2026-11-21T12:00:00+00:00"},
+            config={
+                "enrolled_at": "2026-11-21T12:00:00+00:00",
+                "connection_verified_at": "2026-11-21T12:00:00+00:00",
+            },
         )
     )
     db_session.commit()

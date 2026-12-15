@@ -7,19 +7,26 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { buildAuthorizeUrl, discover } from "@/lib/auth/oidc";
 import { codeChallengeS256, createCodeVerifier, randomUrlSafe } from "@/lib/auth/pkce";
+import { publicUrl } from "@/lib/auth/public-url";
 import { safeReturnTo } from "@/lib/auth/return-to";
 import { nowSeconds, seal } from "@/lib/auth/session-crypto";
 import { OAUTH_COOKIE, portalConfig, secureCookies, sessionKey } from "@/lib/server/config";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * How long a person has from opening the sign-in page to returning signed in. The
+ * first sign-in includes installing an authenticator app and saving recovery codes.
+ */
+const SIGN_IN_SECONDS = 60 * 60;
+
 function back(req: NextRequest, error: string): NextResponse {
-  return NextResponse.redirect(new URL(`/sign-in?error=${error}`, req.url), 303);
+  return NextResponse.redirect(publicUrl(`/sign-in?error=${error}`, portalConfig().baseUrl, req.url), 303);
 }
 
 export async function GET(req: NextRequest) {
   const config = portalConfig();
-  if (config.mock) return NextResponse.redirect(new URL("/sign-in", req.url), 303);
+  if (config.mock) return NextResponse.redirect(publicUrl("/sign-in", config.baseUrl, req.url), 303);
 
   let authorizationEndpoint: string;
   try {
@@ -31,7 +38,7 @@ export async function GET(req: NextRequest) {
   const state = randomUrlSafe(32);
   const nonce = randomUrlSafe(32);
   const verifier = createCodeVerifier();
-  const redirectUri = `${config.baseUrl ?? req.nextUrl.origin}/auth/callback`;
+  const redirectUri = publicUrl("/auth/callback", config.baseUrl, req.url).href;
   const returnTo = safeReturnTo(req.nextUrl.searchParams.get("next"));
 
   const url = buildAuthorizeUrl({
@@ -47,8 +54,8 @@ export async function GET(req: NextRequest) {
   const res = NextResponse.redirect(url, 303);
   res.cookies.set(
     OAUTH_COOKIE,
-    seal({ state, nonce, verifier, redirect_uri: redirectUri, return_to: returnTo, exp: nowSeconds() + 600 }, sessionKey(), OAUTH_COOKIE),
-    { httpOnly: true, sameSite: "lax", secure: secureCookies(), path: "/auth", maxAge: 600 },
+    seal({ state, nonce, verifier, redirect_uri: redirectUri, return_to: returnTo, exp: nowSeconds() + SIGN_IN_SECONDS }, sessionKey(), OAUTH_COOKIE),
+    { httpOnly: true, sameSite: "lax", secure: secureCookies(), path: "/auth", maxAge: SIGN_IN_SECONDS },
   );
   return res;
 }

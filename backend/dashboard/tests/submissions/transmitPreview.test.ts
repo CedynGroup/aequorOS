@@ -19,6 +19,7 @@ import { join } from "node:path";
 import {
   ROLE_COPY,
   filingSetCount,
+  roleLabel,
   signedCell,
   sizeCell,
   type FilingSetEntry,
@@ -180,6 +181,17 @@ test("the dialog names no country, regulator or portal literally", () => {
       `${literal} is jurisdiction data — take it from the active jurisdiction`,
     );
   }
+});
+
+test("a record no officer signed is not called a signed one", () => {
+  assert.equal(
+    roleLabel(entry({ role: "signed_record", signatureCount: null })),
+    "The record of truth",
+  );
+  assert.equal(
+    roleLabel(entry({ role: "signed_record", signatureCount: 2 })),
+    ROLE_COPY.signed_record.label,
+  );
 });
 
 if (failures > 0) {

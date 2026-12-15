@@ -8,6 +8,7 @@ Supervision approver the design shows, ``senior_supervisor``. Auditors decide no
 from __future__ import annotations
 
 import threading
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Literal
@@ -16,7 +17,7 @@ from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError, ValidationError
 from pydantic import BaseModel, Field, JsonValue
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from app.audit.chain import SYSTEM, append
 from app.auth.staff import StaffPrincipal, require_decider
@@ -100,6 +101,27 @@ def versions_of(session: Session, definition_id: str) -> list[ReturnVersion]:
     )
 
 
+def versions_by_definition(
+    session: Session, definitions: Iterable[ReturnDefinition]
+) -> dict[str, list[ReturnVersion]]:
+    """Every definition's versions in one query, ordered as :func:`versions_of`.
+
+    For pages that walk the whole catalogue: a query per definition costs a database round
+    trip each. The schema and rule documents stay unloaded until something reads them.
+    """
+    grouped: dict[str, list[ReturnVersion]] = {d.id: [] for d in definitions}
+    if not grouped:
+        return grouped
+    for version in session.scalars(
+        select(ReturnVersion)
+        .options(defer(ReturnVersion.schema), defer(ReturnVersion.rules))
+        .where(ReturnVersion.definition_id.in_(list(grouped)))
+        .order_by(ReturnVersion.first_reporting_date, ReturnVersion.drafted_at)
+    ):
+        grouped[version.definition_id].append(version)
+    return grouped
+
+
 def published_versions(session: Session, definition_id: str) -> list[ReturnVersion]:
     return [v for v in versions_of(session, definition_id) if v.status == "published"]
 
@@ -134,7 +156,12 @@ def all_definitions(session: Session) -> list[ReturnDefinition]:
 
 
 def summary(session: Session, row: ReturnDefinition) -> ReturnSummary | None:
-    current = current_published(session, row.id)
+    return summary_of(row, versions_of(session, row.id))
+
+
+def summary_of(row: ReturnDefinition, versions: list[ReturnVersion]) -> ReturnSummary | None:
+    """The summary from versions already loaded; None when none is published."""
+    current = next((v for v in reversed(versions) if v.status == "published"), None)
     if current is None:
         return None
     return ReturnSummary(

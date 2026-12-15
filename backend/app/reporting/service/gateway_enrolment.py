@@ -16,6 +16,12 @@ staff console, through the gateway's operator API (``/ops/api``,
 3. records the connection on the bank's ``reporting_gateway`` channel and audits it in
    the bank's own audit trail; and
 4. tests the connection as the bank: a token and the gateway's keys, nothing filed.
+   Until a test passes the bank is registered but cannot file (``gateway_state``).
+
+The staff plane runs an enrolment only once a second member of staff has approved it
+(``app.operator.services.gateway_changes``). What the console shows is read from the
+gateway as well as from this record (:func:`live_enrolment`), so it never claims a
+connection the gateway does not hold.
 
 The signature key is used only by :class:`ReportingGatewayChannel` for a package the
 bank's own preparer and approver have approved. The channel operator cannot
@@ -28,6 +34,7 @@ import logging
 import re
 import tomllib
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from importlib import metadata
 from pathlib import Path
@@ -56,10 +63,13 @@ from app.identity.public import Bank, orass_institution_code
 from app.reporting.models.packages import RegulatoryChannelConfig
 from app.reporting.schemas.reporting_gateway import (
     GatewayCertificateRenewalRead,
+    GatewayConnectionState,
     GatewayEnrolmentRead,
     GatewayEnrolmentRequest,
     GatewayEnvironment,
+    GatewayRenewalCoverage,
 )
+from app.reporting.service import gateway_state
 from app.reporting.service.channel_config import (
     decrypt_channel_credentials,
     store_channel_credentials,
@@ -68,6 +78,7 @@ from app.reporting.service.channels.errors import ChannelError, ChannelPrecondit
 from app.reporting.service.channels.gateway_http import (
     GatewayErrors,
     GatewayIdentity,
+    GatewayRefusal,
     GatewaySession,
     gateway_base_url,
 )
@@ -140,9 +151,13 @@ def operator_identity(
 ) -> GatewayIdentity:
     """The channel operator's gateway API client, from its configured directory."""
     if not base_url or not directory:
+        logger.error(
+            "reporting_gateway.not_configured: set REPORTING_GATEWAY_URL and "
+            "REPORTING_GATEWAY_OPERATOR_DIR"
+        )
         raise _unavailable(
-            "Gateway enrolment is not configured: set REPORTING_GATEWAY_URL and "
-            "REPORTING_GATEWAY_OPERATOR_DIR for the staff console."
+            "The staff console is not connected to the reporting gateway. "
+            "Ask your platform team to connect it."
         )
     root = Path(directory)
     try:
@@ -270,6 +285,7 @@ def enrolment_read(
         ),
         last_renewal_check_at=_parsed_time(check.get("checked_at")),
         certificate_renewal=_renewal_record(config),
+        connection_verified_at=gateway_state.verified_at(config),
     )
 
 
@@ -282,6 +298,212 @@ def enrolment_status(
 ) -> GatewayEnrolmentRead:
     bank = bank_in(db, organization_id, bank_id)
     return enrolment_read(bank, _channel_row(db, bank), renew_before_days=renew_before_days)
+
+
+@dataclass(frozen=True)
+class RenewalSchedule:
+    """How the staff plane runs its certificate check, to say whether it covers a bank."""
+
+    enabled: bool
+    interval_seconds: float
+    renew_before_days: int = DEFAULT_RENEW_BEFORE_DAYS
+
+
+#: A check is overdue once this many of its intervals have passed without one.
+_MISSED_CHECKS = 3
+#: The console waits on this read, so it gives up sooner than a filing would.
+_STATUS_TIMEOUT_SECONDS = 8.0
+
+
+def _renewal_coverage(
+    config: Mapping[str, object], base_url: str | None, schedule: RenewalSchedule, now: datetime
+) -> GatewayRenewalCoverage:
+    if not schedule.enabled:
+        return "switched_off"
+    if config.get("api_base_url") != base_url:
+        return "other_gateway"
+    raw = config.get(RENEWAL_CHECK)
+    check = cast(dict[str, object], raw) if isinstance(raw, dict) else {}
+    checked_at = _parsed_time(check.get("checked_at"))
+    if checked_at is None:
+        return "awaiting_first_check"
+    age = now - checked_at
+    allowed = timedelta(seconds=schedule.interval_seconds * _MISSED_CHECKS)
+    return "running" if age <= allowed else "overdue"
+
+
+def _held(raw: object, key: str, value: object, **expected: object) -> bool:
+    """Whether the gateway's list holds ``value`` with the ``expected`` standing."""
+    for item in cast(list[object], raw) if isinstance(raw, list) else []:
+        entry = cast(dict[str, object], item) if isinstance(item, dict) else {}
+        if entry.get(key) == value and all(entry.get(k) == v for k, v in expected.items()):
+            return True
+    return False
+
+
+def _state_on_gateway(
+    config: Mapping[str, object], record: Mapping[str, object]
+) -> tuple[GatewayConnectionState, str | None]:
+    """The connection's standing, given the institution record the gateway holds."""
+    signing = cast(dict[str, object], config.get("signing_key") or {})
+    if record.get("status") == "suspended":
+        return "suspended", "The gateway has suspended this institution, so it cannot file."
+    if not _held(record.get("clients"), "client_id", config.get("client_id"), revoked=False):
+        return "out_of_step", (
+            "The gateway does not hold this bank's API client, or has revoked it. "
+            "Enrol the bank again."
+        )
+    if not _held(record.get("signing_keys"), "kid", signing.get("kid"), status="active"):
+        return "out_of_step", (
+            "The gateway does not hold this bank's signature key as active. Enrol the bank again."
+        )
+    if not gateway_state.can_file(config):
+        return "pending", (
+            "Registered on the gateway, but no connection test has passed, so the bank "
+            "cannot file yet."
+        )
+    return "active", None
+
+
+def _live_state(
+    config: Mapping[str, object],
+    operator: GatewayIdentity,
+    transport: httpx.BaseTransport | None,
+    clock: Callable[[], datetime],
+) -> tuple[GatewayConnectionState, str | None]:
+    recorded = config.get("api_base_url")
+    if recorded != operator.base_url:
+        return "not_on_gateway", (
+            f"This bank was enrolled on the gateway at {recorded or 'an unrecorded address'}, "
+            f"not on {operator.base_url}. Enrol it again."
+        )
+    code = str(config.get("institution_code") or "")
+    try:
+        with GatewaySession(
+            replace(operator, timeout_seconds=_STATUS_TIMEOUT_SECONDS),
+            _OPERATOR_ERRORS,
+            transport=transport,
+            clock=clock,
+        ) as session:
+            record = session.send(
+                "GET",
+                f"/ops/api/institutions/{quote(code, safe='')}",
+                token=session.access_token("ops:enrol"),
+            )
+    except GatewayRefusal as exc:
+        if exc.code == "not_found":
+            return "not_on_gateway", (
+                f"The gateway has no institution {code}. Enrol the bank again."
+            )
+        return "unconfirmed", exc.operator_message
+    except ChannelError as exc:
+        return "unconfirmed", exc.operator_message
+    return _state_on_gateway(config, record)
+
+
+def live_enrolment(  # noqa: PLR0913 - one console read, with injectable transport and clock
+    db: Session,
+    organization_id: str,
+    bank_id: str,
+    *,
+    operator: GatewayIdentity | HTTPException,
+    schedule: RenewalSchedule,
+    message: str | None = None,
+    transport: httpx.BaseTransport | None = None,
+    clock: Callable[[], datetime] | None = None,
+) -> GatewayEnrolmentRead:
+    """The bank's enrolment as AequorOS recorded it *and* as the gateway holds it now.
+
+    ``operator`` is the refusal itself when this staff plane has no usable gateway
+    credential: the record is still shown, marked as unconfirmed.
+    """
+    now_fn = clock or (lambda: datetime.now(UTC))
+    bank = bank_in(db, organization_id, bank_id)
+    row = _channel_row(db, bank)
+    read = enrolment_read(bank, row, message, renew_before_days=schedule.renew_before_days)
+    config: dict[str, object] = dict(row.config) if row is not None else {}
+    if not gateway_state.registered(config):
+        return read
+    if isinstance(operator, HTTPException):
+        read.state, read.state_detail = "unconfirmed", str(cast(object, operator.detail))
+        return read
+    read.state, read.state_detail = _live_state(config, operator, transport, now_fn)
+    read.renewal_coverage = _renewal_coverage(config, operator.base_url, schedule, now_fn())
+    return read
+
+
+def check_bank_connection(
+    db: Session,
+    organization_id: str,
+    bank_id: str,
+    *,
+    transport: httpx.BaseTransport | None = None,
+    clock: Callable[[], datetime] | None = None,
+) -> tuple[bool, str]:
+    """Test the connection as the bank and record the result; the caller commits."""
+    now_fn = clock or (lambda: datetime.now(UTC))
+    bank = bank_in(db, organization_id, bank_id)
+    row = _channel_row(db, bank)
+    if row is None or not gateway_state.registered(row.config):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This bank is not enrolled on the gateway, so there is no connection to test.",
+        )
+    credentials = dict(decrypt_channel_credentials(row) or {})
+    ok, message = _connection_test(row, credentials, transport=transport, clock=now_fn)
+    del credentials
+    row.config = gateway_state.with_test_result(row.config, at=now_fn(), ok=ok)
+    _audit_channel(
+        db,
+        bank,
+        row,
+        "gateway_connection_tested",
+        {"performed_by": "AequorOS channel operator", "ok": ok},
+    )
+    return ok, "The bank's connection to the gateway works." if ok else message
+
+
+def _audit_channel(
+    db: Session, bank: Bank, row: RegulatoryChannelConfig, action: str, details: dict[str, object]
+) -> None:
+    """Record a channel change in the bank's own audit trail."""
+    db.flush()
+    record_event(
+        db,
+        TenantContext(organization_id=bank.organization_id),
+        event_type="regulatory_channel_config.updated",
+        entity_type="regulatory_channel_config",
+        entity_id=row.id,
+        details={"bank_id": bank.id, "channel": CHANNEL_CODE, "action": action, **details},
+        bank_id=bank.id,
+    )
+
+
+def resolve_institution_code(
+    db: Session, organization_id: str, bank_id: str, requested: str | None
+) -> str:
+    """The code this bank would be enrolled under; refuses one it cannot have."""
+    bank = bank_in(db, organization_id, bank_id)
+    row = _channel_row(db, bank)
+    config: dict[str, object] = dict(row.config) if row is not None else {}
+    enrolled = config.get("institution_code") if gateway_state.registered(config) else None
+    code = _institution_code(db, bank, requested, enrolled)
+    holders = db.execute(
+        select(RegulatoryChannelConfig, Bank.name)
+        .join(Bank, Bank.id == RegulatoryChannelConfig.bank_id)
+        .where(
+            RegulatoryChannelConfig.channel == CHANNEL_CODE,
+            RegulatoryChannelConfig.bank_id != bank.id,
+        )
+    ).tuples()
+    for holder, name in holders:
+        held = cast(dict[str, object], dict(holder.config))
+        if held.get("institution_code") == code and gateway_state.registered(held):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Institution code {code} is already enrolled for {name}.",
+            )
+    return code
 
 
 def _institution_code(db: Session, bank: Bank, requested: str | None, enrolled: object) -> str:
@@ -483,23 +705,19 @@ def enrol_bank(  # noqa: PLR0913 - one operator enrolment, with injectable trans
     )
     if operator.forward_certificate:
         config["forward_client_certificate"] = True
+    else:
+        # Left over from an enrolment on a local gateway, it would refuse every call here.
+        config.pop("forward_client_certificate", None)
     row.config = config
     ok, message = _connection_test(row, credentials, transport=transport, clock=now_fn)
     del credentials
-    config = dict(row.config)
-    config["last_connection_test"] = {"at": now_fn().isoformat(), "ok": ok}
-    row.config = config
-    db.flush()
-    record_event(
+    row.config = gateway_state.with_test_result(row.config, at=now_fn(), ok=ok, new_connection=True)
+    _audit_channel(
         db,
-        TenantContext(organization_id=bank.organization_id),
-        event_type="regulatory_channel_config.updated",
-        entity_type="regulatory_channel_config",
-        entity_id=row.id,
-        details={
-            "bank_id": bank.id,
-            "channel": CHANNEL_CODE,
-            "action": "gateway_enrolled",
+        bank,
+        row,
+        "gateway_enrolled",
+        {
             "performed_by": "AequorOS channel operator",
             "institution_code": code,
             "environment": environment,
@@ -507,6 +725,14 @@ def enrol_bank(  # noqa: PLR0913 - one operator enrolment, with injectable trans
             "signing_kid": kid,
             "connection_test_ok": ok,
         },
-        bank_id=bank.id,
     )
-    return enrolment_read(bank, row, message)
+    return enrolment_read(
+        bank,
+        row,
+        message
+        if ok
+        else (
+            "Registered on the gateway, but the connection test failed, so the bank cannot "
+            f"file yet. {message}"
+        ),
+    )

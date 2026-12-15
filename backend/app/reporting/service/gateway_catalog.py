@@ -592,6 +592,12 @@ def _itemised_columns(columns: Sequence[ColumnSpec]) -> tuple[CatalogColumn, ...
     )
 
 
+def _itemised_unit(columns: Sequence[ColumnSpec]) -> str:
+    """The unit of the section's figures: its value column's own."""
+    kind = next((column.kind for column in columns if column.key == "value"), None)
+    return "units" if kind is None else _COLUMN_UNIT.get(kind, "units")
+
+
 def _platform_definition(
     definition: ReturnDefinition, template: ReturnTemplate
 ) -> CatalogDefinition:
@@ -599,7 +605,7 @@ def _platform_definition(
         CatalogSection(
             code=layout.section_code,
             title=layout.sheet_title,
-            unit="units",
+            unit=_itemised_unit(layout.columns),
             itemised=True,
             optional=layout.optional,
             columns=_itemised_columns(layout.columns),

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from typing import Literal
 
@@ -10,6 +11,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app.keys.provider import KeyConfigurationError
+
+_log = logging.getLogger("srg.keys")
 
 ErrorCode = Literal[
     "invalid_request",
@@ -39,6 +44,7 @@ ErrorCode = Literal[
     "forbidden",
     "rate_limited",
     "conflict",
+    "service_unavailable",
 ]
 
 _DEFAULTS: dict[str, tuple[int, str]] = {
@@ -72,6 +78,7 @@ _DEFAULTS: dict[str, tuple[int, str]] = {
     "forbidden": (403, "Not permitted"),
     "rate_limited": (429, "Too many requests"),
     "conflict": (409, "The request conflicts with the current state"),
+    "service_unavailable": (503, "The gateway is temporarily unavailable"),
 }
 
 
@@ -148,6 +155,7 @@ _STATUS_CODES: dict[int, ErrorCode] = {
     409: "conflict",
     422: "invalid_request",
     429: "rate_limited",
+    503: "service_unavailable",
 }
 
 
@@ -201,6 +209,21 @@ def install_error_handlers(app: FastAPI) -> None:
             request, code, exc.status_code, _DEFAULTS[code][1], detail, None, None
         )
 
+    async def key_error(request: Request, exc: Exception) -> JSONResponse:
+        # Nothing was signed and the transaction rolled back, so a retry is safe. The
+        # cause is for the operator, never for the caller.
+        _log.error("key custody refused %s %s: %s", request.method, request.url.path, exc)
+        status, title = _DEFAULTS["service_unavailable"]
+        return problem_response(
+            request,
+            "service_unavailable",
+            status,
+            title,
+            "The gateway cannot sign at the moment. Nothing was recorded. Try again shortly.",
+            headers={"Retry-After": "30"},
+        )
+
     app.add_exception_handler(ApiError, api_error)
+    app.add_exception_handler(KeyConfigurationError, key_error)
     app.add_exception_handler(RequestValidationError, validation_error)
     app.add_exception_handler(StarletteHTTPException, http_error)

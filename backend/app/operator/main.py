@@ -35,6 +35,7 @@ from app.core.request_id import RequestIdMiddleware
 from app.core.tls import RequireTLSMiddleware, database_connect_args, validate_service_transports
 from app.operator.api.bank_encryption import router as bank_encryption_router
 from app.operator.api.reporting_gateway import router as reporting_gateway_router
+from app.operator.api.reporting_gateway_changes import router as reporting_gateway_changes_router
 from app.operator.api.reporting_gateway_institutions import (
     router as reporting_gateway_institutions_router,
 )
@@ -69,7 +70,7 @@ def generate_operation_id(route: APIRoute) -> str:
     return parts[0] + "".join(part.title() for part in parts[1:])
 
 
-def create_operator_app() -> FastAPI:
+def create_operator_app() -> FastAPI:  # noqa: PLR0915 - one statement per mounted router
     settings = get_settings()
     operator_settings = get_operator_settings()
     if operator_settings.operator_database_url:
@@ -147,6 +148,7 @@ def create_operator_app() -> FastAPI:
     operator_router.include_router(bank_encryption_router)
     operator_router.include_router(reporting_gateway_router)
     operator_router.include_router(reporting_gateway_institutions_router)
+    operator_router.include_router(reporting_gateway_changes_router)
     operator_router.include_router(activity_router)
     operator_router.include_router(audit_log_router)
     operator_router.include_router(inspector_router)

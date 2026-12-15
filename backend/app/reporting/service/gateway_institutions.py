@@ -173,6 +173,19 @@ def get_institution(
     return _institution(raw, _linked_banks(db))
 
 
+def refuse_client_bank_code(db: Session, code: str) -> None:
+    """An AequorOS client bank is enrolled from its tenant page, never as an outsider."""
+    linked = _linked_banks(db).get(code)
+    if linked is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"Institution code {code} belongs to the AequorOS client bank "
+                f"{linked.name}. Enrol it from its tenant page."
+            ),
+        )
+
+
 def enrol_institution(
     db: Session,
     identity: GatewayIdentity,
@@ -184,15 +197,8 @@ def enrol_institution(
     An AequorOS client bank is enrolled from its tenant page instead, so that
     AequorOS creates and holds its keys; its code is refused here.
     """
+    refuse_client_bank_code(db, request.code)
     linked = _linked_banks(db)
-    if request.code in linked:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                f"Institution code {request.code} belongs to the AequorOS client bank "
-                f"{linked[request.code].name}. Enrol it from its tenant page."
-            ),
-        )
     with _operator(identity, transport) as operator:
         raw = operator.call(
             "POST",
@@ -207,7 +213,7 @@ def enrol_institution(
     return _institution(raw, linked)
 
 
-def _refuse_aequoros_bank(db: Session, code: str) -> None:
+def refuse_aequoros_bank(db: Session, code: str) -> None:
     linked = _linked_banks(db).get(code)
     if linked is not None:
         raise HTTPException(
@@ -227,7 +233,7 @@ def issue_client(
     transport: httpx.BaseTransport | None = None,
 ) -> GatewayClientIssued:
     """Have the gateway issue an API client from the institution's own request."""
-    _refuse_aequoros_bank(db, code)
+    refuse_aequoros_bank(db, code)
     with _operator(identity, transport) as operator:
         raw = operator.call(
             "POST",
@@ -255,7 +261,7 @@ def register_signing_key(
     request: GatewaySigningKeyRegister,
     transport: httpx.BaseTransport | None = None,
 ) -> GatewayInstitution:
-    _refuse_aequoros_bank(db, code)
+    refuse_aequoros_bank(db, code)
     with _operator(identity, transport) as operator:
         operator.call(
             "POST",
@@ -273,7 +279,7 @@ def retire_signing_key(
     kid: str,
     transport: httpx.BaseTransport | None = None,
 ) -> GatewayInstitution:
-    _refuse_aequoros_bank(db, code)
+    refuse_aequoros_bank(db, code)
     with _operator(identity, transport) as operator:
         operator.call("POST", f"{_code_path(code)}/signing-keys/{quote(kid, safe='')}/retire")
         raw = operator.call("GET", _code_path(code))
@@ -306,7 +312,7 @@ def revoke_client(  # noqa: PLR0913 - one console action on one client of one in
     request: GatewayClientRevoke,
     transport: httpx.BaseTransport | None = None,
 ) -> GatewayInstitution:
-    _refuse_aequoros_bank(db, code)
+    refuse_aequoros_bank(db, code)
     with _operator(identity, transport) as operator:
         institution = operator.call("GET", _code_path(code))
         clients = institution.get("clients")

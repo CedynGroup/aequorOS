@@ -85,7 +85,12 @@ def test_bank_key_routes_refuse_a_bank_under_another_organization(
         headers=operator_headers(),
         json=payload if method in {"PUT", "POST"} else None,
     )
-    assert response.status_code == 404
+    if method == "GET":
+        assert response.status_code == 404
+        return
+    # A change session is for one bank, so another organization's bank is outside it.
+    assert response.status_code == 403
+    assert response.json()["error"]["details"]["code"] == "change_session_required"
 
 
 def test_bank_key_configuration_requires_operator_administration(

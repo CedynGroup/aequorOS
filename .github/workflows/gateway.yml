@@ -1,0 +1,164 @@
+name: Gateway CI
+
+# The AequorOS Reporting Gateway (gateway/): an API and a portal deployed apart from the
+# rest of the repository. Everything below is BLOCKING, except the `Rerun summary` job
+# (visibility only, `continue-on-error`):
+#
+#   api    — ruff, formatting, basedpyright, the OpenAPI exports in gateway/contract are
+#            fresh, the migrations match the models, and the whole test suite on SQLite,
+#            on Postgres (advisory-locked audit chain, the API role's grants) and against
+#            a real OpenBao (the production key store). ZERO skips: a skipped test here
+#            is a service this job failed to start.
+#   portal — typecheck, ESLint, unit tests, production build.
+#
+# Triggered on every pull request with the filtering one level down, so that the required
+# context, `Gateway gate`, always reports. See dashboard.yml for that reasoning.
+
+on:
+  merge_group:
+    types: [checks_requested]
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: Detect gateway changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      gateway: ${{ steps.detect.outputs.gateway }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: detect
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          .github/scripts/changed_area.sh gateway \
+            '^(gateway/|\.github/workflows/gateway\.yml$|\.github/actions/setup-(postgres|openbao)/|\.github/scripts/(changed_area|gate_result)\.sh$|\.github/scripts/assert_pytest_ran\.py$)'
+
+  api:
+    name: Gateway API
+    needs: [changes]
+    if: needs.changes.outputs.gateway == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: gateway/api
+    env:
+      # Disposable services on this runner; nothing here reaches a real one.
+      GATEWAY_TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/risk_service
+      GATEWAY_TEST_OPENBAO_ADDR: http://127.0.0.1:8200
+      GATEWAY_TEST_OPENBAO_TOKEN: aequoros-ci-root
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start PostgreSQL 17
+        uses: ./.github/actions/setup-postgres
+      - uses: jdx/mise-action@v5
+        with:
+          version: 2026.7.7
+          install_args: python@3.13 uv@0.11.18
+      - name: Install
+        run: uv sync --locked
+      - name: Lint
+        run: uv run ruff check .
+      - name: Formatting
+        run: uv run ruff format --check .
+      - name: Types
+        run: uv run basedpyright
+      - name: The OpenAPI exports are fresh
+        run: uv run python -m scripts.export_openapi --check
+      - name: The migrations match the models
+        run: |
+          uv run alembic -x url="$GATEWAY_TEST_DATABASE_URL" -x schema=public upgrade head
+          uv run alembic -x url="$GATEWAY_TEST_DATABASE_URL" -x schema=public check
+      - name: Start OpenBao
+        id: openbao
+        uses: ./.github/actions/setup-openbao
+      - name: Test
+        run: uv run pytest --junitxml="$RUNNER_TEMP/gateway-api/report.xml"
+      - name: Every test must have executed, not skipped
+        working-directory: .
+        run: >-
+          python3 .github/scripts/assert_pytest_ran.py "$RUNNER_TEMP/gateway-api/report.xml"
+          --min-executed 150 --max-skipped 0
+          --required-suite test_postgres --required-suite test_key_service
+      - name: Stop OpenBao
+        if: always() && steps.openbao.outputs.pid != ''
+        env:
+          OPENBAO_PID: ${{ steps.openbao.outputs.pid }}
+        run: kill "$OPENBAO_PID" || true
+
+  portal:
+    name: Gateway portal
+    needs: [changes]
+    if: needs.changes.outputs.gateway == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        # The gateway is a pnpm workspace of its own, not part of the repository's.
+        working-directory: gateway
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v5
+        with:
+          version: 2026.7.7
+          install_args: node@24 pnpm@11.2.2
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Types
+        run: pnpm --filter @srg/portal typecheck
+      - name: Lint
+        run: pnpm --filter @srg/portal lint
+      - name: Test
+        run: pnpm --filter @srg/portal test
+      - name: Build
+        run: pnpm --filter @srg/portal build
+
+  # The single context to mark required. A skipped dependency passes on a pull request that
+  # touches nothing here and fails on the merge queue; see .github/scripts/gate_result.sh.
+  gate:
+    name: Gateway gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    if: always()
+    needs: [changes, api, portal]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require every gateway job to have passed
+        env:
+          GATE_LABEL: Gateway
+          GATE_EVENT: ${{ github.event_name }}
+          GATE_NEEDS: ${{ toJSON(needs) }}
+        run: .github/scripts/gate_result.sh
+
+  rerun-summary:
+    name: Rerun summary
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    needs: [gate]
+    if: always() && github.run_attempt > 1
+    continue-on-error: true
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: List what passed only on rerun
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 .github/scripts/ci_flake_report.py rerun-summary \
+            --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" \
+            >> "$GITHUB_STEP_SUMMARY"

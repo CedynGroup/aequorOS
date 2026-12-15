@@ -6,17 +6,18 @@
  * AequorOS client banks are enrolled from their tenant page, where AequorOS
  * creates and holds their keys. An institution that files with its own software
  * is enrolled here; it then sends its certificate request and public keys, which
- * staff relay on its page. Source: GET/POST /operator/v1/reporting-gateway/institutions.
+ * staff relay on its page. Each of those is a request another administrator approves.
+ * Source: /operator/v1/reporting-gateway/institutions and /change-requests.
  */
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { RadioTower } from "lucide-react";
 import {
   ApiError,
-  enrolGatewayInstitution,
+  listGatewayChanges,
   listGatewayInstitutions,
+  requestGatewayChange,
   type GatewayInstitutionType,
 } from "@/lib/api";
 import { useApi } from "@/lib/use-api";
@@ -41,20 +42,28 @@ import {
   STATUS_TONE,
   institutionTypeLabel,
 } from "@/components/gateway/labels";
+import { ChangeList } from "@/components/gateway/ChangeList";
 
 const CODE = /^\d{4}$/;
+const EMAIL = /^[^@\s]+@[^@\s]+$/;
 
-function EnrolForm() {
-  const router = useRouter();
+function EnrolForm({ onAsked }: { onAsked: () => void }) {
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [type, setType] = useState<GatewayInstitutionType>("rural_bank");
   const [contactName, setContactName] = useState("");
   const [contactEmail, setContactEmail] = useState("");
+  const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const codeInvalid = code.trim() !== "" && !CODE.test(code.trim());
-  const ready = CODE.test(code.trim()) && name.trim().length >= 2;
+  const emailInvalid = contactEmail.trim() !== "" && !EMAIL.test(contactEmail.trim());
+  const ready =
+    CODE.test(code.trim()) &&
+    name.trim().length >= 2 &&
+    contactName.trim() !== "" &&
+    EMAIL.test(contactEmail.trim()) &&
+    reason.trim().length >= 3;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -62,27 +71,33 @@ function EnrolForm() {
     setBusy(true);
     setError(null);
     try {
-      const contacts =
-        contactName.trim() && contactEmail.trim()
-          ? [
-              {
-                role: "Regulatory reporting contact",
-                name: contactName.trim(),
-                email: contactEmail.trim(),
-              },
-            ]
-          : [];
-      const enrolled = await enrolGatewayInstitution({
-        code: code.trim(),
-        name: name.trim(),
-        type,
-        contacts,
+      await requestGatewayChange({
+        kind: "institution_enrolment",
+        reason: reason.trim(),
+        institution: {
+          code: code.trim(),
+          name: name.trim(),
+          type,
+          contacts: [
+            {
+              role: "Regulatory reporting contact",
+              name: contactName.trim(),
+              email: contactEmail.trim(),
+            },
+          ],
+        },
       });
-      router.push(`/reporting-gateway/${encodeURIComponent(enrolled.code)}`);
+      setCode("");
+      setName("");
+      setContactName("");
+      setContactEmail("");
+      setReason("");
+      onAsked();
     } catch (err) {
       setError(
-        err instanceof ApiError ? err : new ApiError("enrolment_failed", "Enrolment did not complete.", 0),
+        err instanceof ApiError ? err : new ApiError("request_failed", "The request was not sent.", 0),
       );
+    } finally {
       setBusy(false);
     }
   }
@@ -92,7 +107,8 @@ function EnrolForm() {
       <p className="text-caption leading-relaxed text-slate">
         For an institution that files with its own software. It generates its own keys: once
         enrolled, it sends you its certificate request and public keys, which you add on its page.
-        An AequorOS client bank is enrolled from its tenant page instead.
+        An AequorOS client bank is enrolled from its tenant page instead. Another administrator
+        approves the request before the institution is enrolled.
       </p>
       <div className="grid gap-3 sm:grid-cols-3">
         <Field
@@ -127,7 +143,7 @@ function EnrolForm() {
         </Field>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Reporting contact" htmlFor="gi-contact">
+        <Field label="Reporting contact" htmlFor="gi-contact" required>
           <Input
             id="gi-contact"
             placeholder="Name and title"
@@ -135,7 +151,12 @@ function EnrolForm() {
             onChange={(e) => setContactName(e.target.value)}
           />
         </Field>
-        <Field label="Contact email" htmlFor="gi-email">
+        <Field
+          label="Contact email"
+          htmlFor="gi-email"
+          required
+          error={emailInvalid ? "Enter an email address." : undefined}
+        >
           <Input
             id="gi-email"
             type="email"
@@ -144,8 +165,11 @@ function EnrolForm() {
           />
         </Field>
       </div>
+      <Field label="Reason" htmlFor="gi-reason" required hint="Shown to the approver and kept in the staff log.">
+        <Input id="gi-reason" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </Field>
       <Button type="submit" loading={busy} disabled={!ready} icon={<RadioTower size={14} aria-hidden />}>
-        Enrol institution
+        Ask for enrolment
       </Button>
       {error && <ErrorPanel error={error} context="Enrolment" />}
     </form>
@@ -154,6 +178,7 @@ function EnrolForm() {
 
 export default function ReportingGatewayPage() {
   const list = useApi(listGatewayInstitutions);
+  const changes = useApi(() => listGatewayChanges());
   const items = list.data?.items ?? [];
 
   return (
@@ -238,8 +263,24 @@ export default function ReportingGatewayPage() {
       </SectionCard>
 
       <SectionCard title="Enrol an institution" subtitle="An institution that files with its own software.">
-        <EnrolForm />
+        <EnrolForm onAsked={changes.reload} />
       </SectionCard>
+
+      <QueryBoundary
+        loading={changes.loading && !changes.data}
+        error={changes.error}
+        onRetry={changes.reload}
+        skeleton={<SkeletonRows rows={2} />}
+        context="Gateway requests"
+      >
+        <ChangeList
+          changes={changes.data?.items ?? []}
+          onChanged={() => {
+            changes.reload();
+            list.reload();
+          }}
+        />
+      </QueryBoundary>
     </div>
   );
 }

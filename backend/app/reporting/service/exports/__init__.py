@@ -27,7 +27,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal, cast
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -44,13 +44,15 @@ from app.reporting.service.bog_forms.registry_entries import is_bog_official_tem
 from app.reporting.service.bog_forms.render import render_form_xlsx
 from app.reporting.service.bog_forms.render_pdf import render_form_pdf
 from app.reporting.service.exports.csv import render_csv
+from app.reporting.service.exports.live_formulas import with_saved_results
 from app.reporting.service.exports.pdf import AttestedOfficer, render_pdf
-from app.reporting.service.exports.xlsx import render_xlsx
+from app.reporting.service.exports.xlsx import normalize_zip, render_xlsx, working_copy_exists
 from app.reporting.service.generation import snapshot_content_hash
 from app.reporting.service.registry import get_definition
 from app.reporting.service.templates import (
     build_rendered_return,
     get_template,
+    has_live_formulas,
 )
 from app.storage.factory import get_storage_client
 from app.storage.public import (
@@ -356,6 +358,7 @@ def export_package_version(
     )
 
     extension = kind
+    typed_snapshot = cast("dict[str, Any]", snapshot)
     if kind == "xlsx_working":
         # Official BSD forms preserve the regulator's own workbook formulas. Every
         # other return with a formula workbook (CAR-RWA, FX-NOP, NPL, the SDI
@@ -367,7 +370,11 @@ def export_package_version(
             payload = render_bog_form_xlsx(
                 definition.code, snapshot, bank, package.generated_at, mode="working"
             )
-        elif definition.supports_working_copy:
+            if has_live_formulas(typed_snapshot):
+                payload = normalize_zip(with_saved_results(payload), package.generated_at)
+        elif definition.supports_working_copy and working_copy_exists(
+            definition.code, typed_snapshot
+        ):
             payload = render_xlsx(
                 rendered,
                 generated_at=package.generated_at,
@@ -380,8 +387,12 @@ def export_package_version(
                 detail={
                     "error_code": "working_copy_unavailable",
                     "message": (
-                        f"'{package.return_code}' does not declare a working-formula export. "
-                        "Use 'xlsx' for the sealed export."
+                        f"This version of '{package.return_code}' has no formula workbook. "
+                        "Generate a new version of the return to get one, or use 'xlsx' for "
+                        "the sealed export."
+                        if definition.supports_working_copy
+                        else f"'{package.return_code}' does not declare a working-formula "
+                        "export. Use 'xlsx' for the sealed export."
                     ),
                 },
             )

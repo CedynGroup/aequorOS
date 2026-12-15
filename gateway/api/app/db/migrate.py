@@ -6,6 +6,7 @@ from argparse import Namespace
 from pathlib import Path
 
 from alembic.config import Config
+from alembic.script import ScriptDirectory
 
 from alembic import command
 
@@ -22,6 +23,23 @@ def alembic_config(url: str, *, schema: str | None = None, app_role: str | None 
         args.append(f"app_role={app_role}")
     config.cmd_opts = Namespace(x=args)
     return config
+
+
+def schema_state(version: str | None) -> str:
+    """A database's revision against this release's: ``ok (0004)`` or what is wrong.
+
+    A revision this release does not know was made by a newer one. That is accepted: the
+    database is migrated before the API is replaced, and revisions only add.
+    """
+    if not version:
+        return "not migrated"
+    script = ScriptDirectory(str(API_ROOT / "alembic"))
+    head = script.get_current_head()
+    if version == head:
+        return f"ok ({version})"
+    if any(revision.revision == version for revision in script.walk_revisions()):
+        return f"behind ({version}, needs {head})"
+    return f"ok ({version}, newer than this release)"
 
 
 def upgrade(url: str, *, schema: str | None = None, app_role: str | None = None) -> None:

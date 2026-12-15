@@ -987,8 +987,8 @@ def test_submission_files_the_signed_document_alongside_the_template(
     assert filed["xlsx"]["signed"] is False
     # The PDF already existed — it is the signed document. What the filing set
     # was missing is minted at submission: the official layout and the
-    # machine-readable sections.
-    assert detail["auto_exported_kinds"] == ["xlsx", "csv"]
+    # machine-readable sections, and the formula workbook.
+    assert detail["auto_exported_kinds"] == ["xlsx", "xlsx_working", "csv"]
 
 
 def test_an_uncertified_package_files_the_canonical_export(
@@ -1002,8 +1002,8 @@ def test_an_uncertified_package_files_the_canonical_export(
     The set is the FULL pack since 2026-09-20 (founder decision: banks must
     receive the live-formula workbook alongside the record), so an unsigned
     return files the official layout, the PDF record and the machine-readable
-    sections. LCR-NSFR is not a BoG-template return, so it produces no
-    ``xlsx_working`` — the absence is the rule working, not a gap.
+    sections. LCR-NSFR builds its formula workbook (``xlsx_working``) too, so
+    that is filed alongside.
     """
     package = _seed(db_session, require_signed_pdf=False)
     policy = db_session.scalar(select(ReturnSigningPolicy))
@@ -1024,10 +1024,15 @@ def test_an_uncertified_package_files_the_canonical_export(
     )
     detail = events.events[0].detail
     assert "signed_artifact_version_id" not in detail
-    assert detail["auto_exported_kinds"] == ["xlsx", "pdf", "csv"]
-    # The filed set leads with the record of truth, then the official layout,
-    # then the data — the order an examiner reads them in.
-    assert [entry["kind"] for entry in detail["filed_artifacts"]] == ["pdf", "xlsx", "csv"]
+    assert detail["auto_exported_kinds"] == ["xlsx", "pdf", "xlsx_working", "csv"]
+    # The filed set leads with the record of truth, then the official layout
+    # and its formula workbook, then the data — the order an examiner reads them in.
+    assert [entry["kind"] for entry in detail["filed_artifacts"]] == [
+        "pdf",
+        "xlsx",
+        "xlsx_working",
+        "csv",
+    ]
     assert all(entry["signed"] is False for entry in detail["filed_artifacts"])
 
 

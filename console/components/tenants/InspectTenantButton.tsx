@@ -6,6 +6,7 @@ import {
   listTenants,
   startInspectorSession,
   toApiError,
+  type InspectorAccess,
   type OperatorTenant,
 } from "@/lib/api";
 import { useInspector } from "@/lib/inspector";
@@ -32,9 +33,9 @@ import { Button, Field, Input, Modal, Select, Textarea } from "@/components/ui";
  * earliest-created bank, which would make a sibling bank unreachable.
  */
 
-// consent = a read-only look with the tenant's knowledge; break_glass = an
-// emergency read-only session without consent (admin-gated). Both are the
-// backend's InspectorMode values, sent as-is.
+// consent = with the tenant's knowledge; break_glass = an emergency session
+// without consent (admin-gated). Both are the backend's InspectorMode values. The
+// mode says why staff are there; `access` says whether they may change anything.
 type InspectMode = "consent" | "break_glass";
 
 const TTL_PRESETS = [15, 30, 60];
@@ -51,6 +52,7 @@ export function InspectTenantButton({
   const [reason, setReason] = useState("");
   const [supportReference, setSupportReference] = useState("");
   const [mode, setMode] = useState<InspectMode>("consent");
+  const [access, setAccess] = useState<InspectorAccess>("read_only");
   const [ttl, setTtl] = useState(30);
   const [durationUnit, setDurationUnit] = useState<"hours" | "minutes">(
     "hours",
@@ -104,6 +106,7 @@ export function InspectTenantButton({
       setReason("");
       setSupportReference("");
       setMode("consent");
+      setAccess("read_only");
       setTtl(30);
       setDurationUnit("hours");
     },
@@ -158,10 +161,15 @@ export function InspectTenantButton({
                   support_reference: supportReference.trim(),
                   mode,
                   ttl_minutes: ttl,
+                  access,
                 });
               }}
             >
-              {breakGlass ? "Break glass" : "Start read-only"}
+              {breakGlass
+                ? "Break glass"
+                : access === "changes"
+                  ? "Start session"
+                  : "Start read-only"}
             </Button>
           </>
         }
@@ -222,13 +230,32 @@ export function InspectTenantButton({
             />
           </Field>
 
+          <Field
+            label="Access"
+            htmlFor="tenant-inspect-access"
+            hint={
+              access === "changes"
+                ? "Allows staff changes to this bank only. Every change is recorded."
+                : "Look only. Nothing can be changed."
+            }
+          >
+            <Select
+              id="tenant-inspect-access"
+              value={access}
+              onChange={(e) => setAccess(e.target.value as InspectorAccess)}
+            >
+              <option value="read_only">Read-only</option>
+              <option value="changes">Make changes to this bank</option>
+            </Select>
+          </Field>
+
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Mode">
               <Select
                 value={mode}
                 onChange={(e) => setMode(e.target.value as InspectMode)}
               >
-                <option value="consent">Consent (read-only)</option>
+                <option value="consent">Consent</option>
                 <option value="break_glass">
                   Break glass (emergency, no consent)
                 </option>
@@ -271,10 +298,9 @@ export function InspectTenantButton({
           {breakGlass && (
             <div className="rounded-md border border-critical/40 bg-critical-light p-3 text-caption text-critical">
               <p>
-                <span className="font-medium">Break glass</span> opens a read /
-                write session — you will be able to modify this tenant&apos;s
-                data. Use only for an emergency the tenant cannot resolve
-                themselves.
+                <span className="font-medium">Break glass</span> opens a session
+                without the tenant&apos;s consent. Use it only for an emergency
+                the tenant cannot resolve themselves.
               </p>
             </div>
           )}

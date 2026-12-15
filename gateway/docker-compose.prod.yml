@@ -51,12 +51,14 @@ services:
       GATEWAY_MIGRATION_DATABASE_URL: ""
       GATEWAY_PORTAL_SESSION_SECRET: ""
       NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: ""
-    # The receipt key, the audit key and the client-certificate CA. Losing this
-    # volume makes every receipt unverifiable and every issued certificate
-    # worthless: back it up (deploy/README.md, "Backups").
+    # The receipt key, the audit key, the client-certificate CA and the key that
+    # encrypts authenticator secrets; with GATEWAY_KEY_STORE=transit, the credentials
+    # for the key service and the retired public keys instead. Losing this volume
+    # makes every receipt unverifiable and every issued certificate worthless: back
+    # it up (deploy/README.md, "Backups").
     volumes:
       - gateway-keys:/var/lib/gateway/keys
-    # /health/ready checks the database, the schema version and both keys.
+    # /health/ready checks the database, the schema version and every key.
     healthcheck:
       test:
         [

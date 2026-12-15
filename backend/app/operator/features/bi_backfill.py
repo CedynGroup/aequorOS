@@ -1,7 +1,7 @@
 """Session-gated BI mart backfill (Tenant Inspector, the BI write side).
 
 One route: start a bank's mart history walk. It (1) resolves the caller's
-active inspection session via ``require_active_inspection`` (403
+active inspection session via ``require_change_session`` (403
 ``inspection_required`` otherwise), (2) enqueues the chain on the operator's
 cross-tenant BYPASSRLS session — NEVER a tenant impersonation token — and
 (3) writes a ``bi.backfill`` row to ``operator_audit_log`` before the single
@@ -18,7 +18,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from app.operator.deps import Operator, OperatorDb, record_operator_action
-from app.operator.inspection import require_active_inspection
+from app.operator.inspection import require_change_session
 from app.operator.schemas import BiBackfillRead, BiBackfillRequest
 from app.operator.services import bi_backfill
 from app.services.public_ids import normalize_public_id
@@ -34,7 +34,9 @@ def start_bi_backfill(
     that re-enqueues itself hop by hop). 409 if a chain for the bank is already
     queued or running. Session-gated + audited as ``bi.backfill``."""
     organization_id = normalize_public_id(org_id)
-    session = require_active_inspection(db, operator, organization_id)
+    session = require_change_session(
+        db, operator, organization_id, normalize_public_id(payload.bank_id)
+    )
     result = bi_backfill.start_backfill(db, organization_id, payload)
     record_operator_action(
         db,

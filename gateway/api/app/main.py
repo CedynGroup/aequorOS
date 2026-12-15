@@ -16,9 +16,11 @@ from app.core.errors import install_error_handlers
 from app.core.ratelimit import RateLimiter
 from app.core.settings import Settings, get_settings
 from app.db.session import Database, make_engine
-from app.enrolment.ca import CertificateAuthority, build_ca
+from app.enrolment.ca import CertificateAuthority
 from app.enrolment.operators import load_operator_clients
-from app.keys.provider import KeyProvider, build_key_provider
+from app.keys.cipher import SecretCipher
+from app.keys.custody import KeyCustody, build_custody
+from app.keys.provider import KeyProvider
 
 API_TITLE = "AequorOS Reporting Gateway"
 API_VERSION = "0.1.0"
@@ -45,18 +47,24 @@ def create_app(
     staff_resolver: StaffKeyResolver | None = None,
     run_scheduler: bool | None = None,
     ca: CertificateAuthority | None = None,
+    cipher: SecretCipher | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     install_append_only_guard()
+    clock = clock or SystemClock()
+    if keys is None or ca is None or cipher is None:
+        custody = build_custody(settings, clock)
+        custody = KeyCustody(keys or custody.keys, cipher or custody.cipher, ca or custody.ca)
+    else:
+        custody = KeyCustody(keys, cipher, ca)
     ctx = AppContext(
         settings=settings,
-        clock=clock or SystemClock(),
-        keys=keys or build_key_provider(settings),
+        clock=clock,
+        keys=custody.keys,
         db=database or Database(make_engine(settings.database_url)),
+        cipher=custody.cipher,
         rate_limiter=RateLimiter(settings.rate_limit_per_minute),
-    )
-    ctx.ca = ca or build_ca(
-        settings.keys_dir / "ca", ctx.clock, local_allowed=settings.uses_local_keys
+        ca=custody.ca,
     )
     ctx.operators = load_operator_clients(settings, ctx.ca, ctx.clock)
     scheduler_on = settings.scheduler_enabled if run_scheduler is None else run_scheduler

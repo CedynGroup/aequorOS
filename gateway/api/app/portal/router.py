@@ -79,12 +79,12 @@ from app.returns.service import (
     all_definitions,
     approvals,
     create_draft,
-    current_published,
     definition,
     detail,
     pending_draft,
     return_to_drafter,
-    summary,
+    summary_of,
+    versions_by_definition,
 )
 from app.returns.service import (
     approve as approve_version,
@@ -631,9 +631,12 @@ def get_returns(request: Request, _principal: StaffPrincipal = Depends(staff)) -
     ctx = get_ctx(request)
     items: list[PortalReturn] = []
     with ctx.db.session() as session:
-        for row in all_definitions(session):
-            base = summary(session, row)
-            current = current_published(session, row.id)
+        definitions = all_definitions(session)
+        loaded = versions_by_definition(session, definitions)
+        for row in definitions:
+            versions = loaded[row.id]
+            base = summary_of(row, versions)
+            current = next((v for v in reversed(versions) if v.status == "published"), None)
             if base is None or current is None:
                 continue
             items.append(
@@ -645,7 +648,7 @@ def get_returns(request: Request, _principal: StaffPrincipal = Depends(staff)) -
                     applies_to=base.applies_to,
                     rule_count=current.rule_count,
                     status="draft_pending"
-                    if pending_draft(session, row.id) is not None
+                    if any(v.status == "draft" for v in versions)
                     else "published",
                 )
             )

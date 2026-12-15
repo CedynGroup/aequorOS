@@ -47,7 +47,8 @@ from app.returns.service import (
     definition,
     detail,
     rules_of,
-    summary,
+    summary_of,
+    versions_by_definition,
     versions_of,
 )
 
@@ -117,9 +118,9 @@ def list_returns(
 ) -> ReturnList:
     ctx = get_ctx(request)
     with ctx.db.session() as session:
-        items = [
-            s for s in (summary(session, d) for d in all_definitions(session)) if s is not None
-        ]
+        definitions = all_definitions(session)
+        versions = versions_by_definition(session, definitions)
+        items = [s for s in (summary_of(d, versions[d.id]) for d in definitions) if s is not None]
     return ReturnList(items=items)
 
 

@@ -34,7 +34,9 @@ def test_the_rule_version_records_that_the_rule_changed() -> None:
     # block from a snapshot whose authority record declares an official
     # template as the authority for its derived figures
     # (tests/reporting/service/test_reporting_totals_authority_integration.py).
-    assert validation.RULE_VERSION == "regulatory-package-validation-v1.3.0"
+    # v1.4.0: a capital ratio printed against a minimum weaker than the one in
+    # force is an error (tests/reporting/service/test_minimum_in_force.py).
+    assert validation.RULE_VERSION == "regulatory-package-validation-v1.4.0"
 
 
 def _year(  # noqa: PLR0913 — one keyword per balance-sheet component
