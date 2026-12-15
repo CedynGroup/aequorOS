@@ -39,6 +39,8 @@ const fraunces = Fraunces({
 const CALLBACK_ERRORS: Record<string, string> = {
   oidc_not_configured: "Workforce SSO is not configured on this console.",
   idp_unreachable: "The identity provider could not be reached.",
+  second_factor_required:
+    "Sign-in needs your authenticator code. Sign in again and enter the code when asked.",
   missing_transaction: "The sign-in attempt expired — try again.",
   state_mismatch: "Sign-in state check failed — try again.",
   token_exchange_failed: "The identity provider rejected the sign-in.",

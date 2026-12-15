@@ -3102,7 +3102,18 @@ export function getWorkforceSession(): Promise<WorkforceSession> {
   return consoleJson<WorkforceSession>("/api/auth/session");
 }
 
-/** End the workforce session (clears the HttpOnly cookie). */
-export function workforceLogout(): Promise<{ ok: boolean }> {
-  return consoleJson<{ ok: boolean }>("/api/auth/logout", { method: "POST" });
+/**
+ * End the workforce session (clears the HttpOnly cookie). With Keycloak the answer
+ * names the provider's end-session URL, which the caller must visit to end that too.
+ */
+export function workforceLogout(): Promise<{
+  ok: boolean;
+  end_session_url?: string;
+}> {
+  return consoleJson<{ ok: boolean; end_session_url?: string }>(
+    "/api/auth/logout",
+    {
+      method: "POST",
+    },
+  );
 }

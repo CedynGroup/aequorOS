@@ -55,6 +55,14 @@ for an authenticator code; the first sign-in sets the authenticator up. The ID t
 `/idp` without it. `GATEWAY_IDP_MFA_REQUIRED=false` relaxes this in `local` and `test`
 only; every other environment ignores it.
 
+A federated provider (Keycloak, through `GATEWAY_OIDC_ISSUER`) switches `/idp` off and
+is held to the same rule: its ID token's `amr` must name a second factor (`otp`, `mfa`,
+`hwk` or `swk`). Its `groups` claim may carry a top-level group as a path
+(`/srg-supervisors`); a nested path maps to no role. An account disabled at the provider
+keeps access until its ID token expires (one hour in the AequorOS realm), because the
+gateway holds no directory of its own. [`deploy/keycloak`](../../deploy/keycloak/README.md)
+sets the realm up.
+
 ### File a return like an institution
 
 ```bash
@@ -84,7 +92,7 @@ against `/v1/.well-known/jwks.json`. It imports nothing from `app/`.
 | `GATEWAY_RETIRED_KEYS_FILE` | empty | public keys that still verify, as `python -m app.keys export-public` writes them |
 | `GATEWAY_KEY_STORE` | `file` outside production | `file` or `transit`; `production` accepts only `transit` |
 | `GATEWAY_TRANSIT_*` | see `app/core/settings.py` | the OpenBao/Vault Transit key store: [`../deploy/README.md`](../deploy/README.md#moving-the-keys-to-a-key-service) |
-| `GATEWAY_IDP_MFA_REQUIRED` | `true` | honoured in `local`/`test` only |
+| `GATEWAY_IDP_MFA_REQUIRED` | `true` | a second factor for every staff ID token, built-in or federated; honoured in `local`/`test` only |
 | `GATEWAY_IDP_REDIRECT_PREFIXES` | the local portal | where `/idp` may return to |
 | `GATEWAY_OPERATOR_CLIENTS` | empty | JSON list of `{client_id, jwks, certificate_sha256}` operator clients |
 | `GATEWAY_DUE_BUSINESS_DAYS`, `GATEWAY_DUE_BUSINESS_DAYS_OVERRIDES` | see `app/core/settings.py` | **placeholder** due-date offsets (business days after the reporting date); BoG has not given the rule |

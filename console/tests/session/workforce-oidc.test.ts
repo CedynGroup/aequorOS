@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   applyWorkforcePolicy,
+  hasSecondFactor,
   oidcSessionExpiry,
   oidcSessionMaxAge,
+  secondFactorRequired,
   usesGooglePolicy,
 } from "../../lib/workforce-oidc";
 
@@ -101,4 +103,27 @@ test("session cap uses original issue time and never extends token expiry", () =
       }),
     );
   }
+});
+
+test("a second factor is any RFC 8176 method beyond the password", () => {
+  assert.equal(hasSecondFactor({ amr: ["pwd", "otp"] }), true);
+  assert.equal(hasSecondFactor({ amr: ["pwd", "mfa"] }), true);
+  assert.equal(hasSecondFactor({ amr: ["hwk"] }), true);
+  assert.equal(hasSecondFactor({ amr: ["pwd"] }), false);
+  assert.equal(hasSecondFactor({ amr: "otp" }), false);
+  assert.equal(hasSecondFactor({}), false);
+});
+
+test("Keycloak sign-ins need a second factor; Google is checked by its own policy", () => {
+  assert.equal(
+    secondFactorRequired("https://sso.example/realms/aequoros", {}),
+    true,
+  );
+  assert.equal(secondFactorRequired("https://accounts.google.com", {}), false);
+  assert.equal(
+    secondFactorRequired("http://127.0.0.1:8110", {
+      OPERATOR_OIDC_REQUIRE_SECOND_FACTOR: "false",
+    }),
+    false,
+  );
 });

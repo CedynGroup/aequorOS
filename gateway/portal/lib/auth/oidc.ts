@@ -49,6 +49,8 @@ export function buildAuthorizeUrl(input: {
   state: string;
   nonce: string;
   codeChallenge: string;
+  /** Ask the provider for a fresh sign-in (OIDC ``prompt=login``), ignoring its session. */
+  freshSignIn?: boolean;
 }): URL {
   const url = new URL(input.authorizationEndpoint);
   url.searchParams.set("response_type", "code");
@@ -59,6 +61,35 @@ export function buildAuthorizeUrl(input: {
   url.searchParams.set("nonce", input.nonce);
   url.searchParams.set("code_challenge", input.codeChallenge);
   url.searchParams.set("code_challenge_method", "S256");
+  if (input.freshSignIn) url.searchParams.set("prompt", "login");
+  return url;
+}
+
+/** RFC 8176 ``amr`` values that prove a second factor (the gateway's own set). */
+const SECOND_FACTOR_METHODS = new Set(["mfa", "otp", "hwk", "swk"]);
+
+/**
+ * Whether the ID token says the sign-in used a second factor. The gateway refuses a
+ * session without one, so the portal checks before keeping the token.
+ */
+export function hasSecondFactor(claims: Record<string, unknown> | null): boolean {
+  const amr = claims?.amr;
+  return Array.isArray(amr) && amr.some((m) => typeof m === "string" && SECOND_FACTOR_METHODS.has(m));
+}
+
+/**
+ * RP-initiated logout (OpenID Connect RP-Initiated Logout 1.0): ends the session at
+ * the identity provider too, so the next sign-in asks for the password and code again
+ * instead of passing straight through on the provider's cookie.
+ */
+export function endSessionUrl(
+  endpoint: string,
+  input: { idToken: string; clientId: string; afterLogout: string },
+): URL {
+  const url = new URL(endpoint);
+  url.searchParams.set("id_token_hint", input.idToken);
+  url.searchParams.set("client_id", input.clientId);
+  url.searchParams.set("post_logout_redirect_uri", input.afterLogout);
   return url;
 }
 

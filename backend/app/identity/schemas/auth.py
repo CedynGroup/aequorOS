@@ -107,6 +107,18 @@ class SsoStatusResponse(BaseModel):
     enabled: bool
 
 
+class SsoDiscoveryRequest(BaseModel):
+    """A work email, to find which organization's sign-in it uses."""
+
+    email: str = Field(min_length=3, max_length=320)
+
+
+class SsoDiscoveryResponse(BaseModel):
+    """The organization whose single sign-on admits the email's domain, if exactly one."""
+
+    organization_id: str | None
+
+
 class SsoConnectionUpdateRequest(BaseModel):
     """Admin upsert of the org's OIDC connection. The client secret is write-only:
     omit (None) to keep the stored one, send a value to replace it."""

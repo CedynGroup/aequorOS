@@ -21,6 +21,7 @@ import { fmtRelative } from "@/lib/api/values";
 import { avatarColor, initialsFrom, roleLabel } from "@/lib/api/identity";
 import { useUserProfile } from "@/components/profile/ProfileProvider";
 import { LOGIN_URL } from "@/lib/loginUrl";
+import { readEndSessionUrl } from "@/lib/ssoLogout";
 import { useLiveSummary, useRefreshBankData } from "@/lib/api/hooks";
 import CommandPalette from "./CommandPalette";
 import UnifiedBell from "@/components/shell/UnifiedBell";
@@ -299,6 +300,31 @@ function ThemeToggle() {
 }
 
 /** Signed-in user avatar menu, backed by the NextAuth session. */
+/**
+ * Sign out of AequorOS and, after an SSO sign-in, of the identity provider too, so
+ * the next sign-in at this browser asks for the password and code again.
+ */
+async function signOutEverywhere(): Promise<void> {
+  let endSession: string | null = null;
+  try {
+    const res = await fetch("/api/auth/sso-logout", {
+      method: "POST",
+      cache: "no-store",
+    });
+    if (res.ok) endSession = readEndSessionUrl(await res.json());
+  } catch {
+    // The provider's session ends at its idle timeout; AequorOS's ends now.
+  }
+  if (!endSession) {
+    await signOut({
+      redirectTo: new URL(LOGIN_URL, window.location.origin).href,
+    });
+    return;
+  }
+  await signOut({ redirect: false });
+  window.location.assign(endSession);
+}
+
 function UserMenu() {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -422,10 +448,7 @@ function UserMenu() {
                   role="menuitem"
                   onClick={() => {
                     setOpen(false);
-                    void signOut({
-                      redirectTo: new URL(LOGIN_URL, window.location.origin)
-                        .href,
-                    });
+                    void signOutEverywhere();
                   }}
                   className="w-full flex items-center gap-2.5 px-4 py-2 text-body text-navy/85 hover:bg-surface"
                 >

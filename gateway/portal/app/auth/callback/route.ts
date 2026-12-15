@@ -6,7 +6,7 @@
  */
 
 import { NextResponse, type NextRequest } from "next/server";
-import { checkIdTokenClaims, decodeJwtPayload, discover, exchangeCode } from "@/lib/auth/oidc";
+import { checkIdTokenClaims, decodeJwtPayload, discover, exchangeCode, hasSecondFactor } from "@/lib/auth/oidc";
 import { publicUrl } from "@/lib/auth/public-url";
 import { safeReturnTo } from "@/lib/auth/return-to";
 import { isExpired, nowSeconds, seal, sessionExpiry, unseal, type OauthTransaction, type PortalSession } from "@/lib/auth/session-crypto";
@@ -47,8 +47,21 @@ export async function GET(req: NextRequest) {
     return failure(req, "token_exchange_failed");
   }
 
-  const check = checkIdTokenClaims(decodeJwtPayload(idToken), { issuer: config.oidc.issuer, clientId: config.oidc.clientId, nonce: txn.nonce });
+  const claims = decodeJwtPayload(idToken);
+  const check = checkIdTokenClaims(claims, { issuer: config.oidc.issuer, clientId: config.oidc.clientId, nonce: txn.nonce });
   if (!check.ok) return failure(req, check.reason);
+  if (!hasSecondFactor(claims)) {
+    // The provider passed the person through on a session that never recorded a code:
+    // right after they set up their authenticator, or once that record aged out. Ask
+    // once for a fresh sign-in, which collects the password and the code.
+    if (txn.reauth) return failure(req, "second_factor_required");
+    const retry = publicUrl("/auth/login", config.baseUrl, req.url);
+    retry.searchParams.set("reauth", "1");
+    retry.searchParams.set("next", safeReturnTo(txn.return_to));
+    const res = NextResponse.redirect(retry, 303);
+    res.cookies.set(OAUTH_COOKIE, "", { path: "/auth", maxAge: 0 });
+    return res;
+  }
   const exp = sessionExpiry(check.identity.exp);
   if (exp === null) return failure(req, "expired");
 

@@ -26,7 +26,7 @@ from app.identity.service import authentication, pre_tenant, sso_config
 from tests.conftest import seed_demo_tenants
 from tests.support import postgres_migrations as migrations
 from tests.support.database import database_connections
-from tests.support.helpers import ORG_1, USER_1
+from tests.support.helpers import ORG_1, ORG_2, USER_1
 
 pytestmark = pytest.mark.skipif(
     not os.getenv("TEST_DATABASE_URL"), reason="Migrated PostgreSQL required"
@@ -186,3 +186,67 @@ def test_the_failure_recorder_refuses_anything_but_an_unattributed_sign_in_failu
                 "'authentication.password.succeeded', gen_random_uuid(), '{}'::jsonb, now())"
             )
         )
+
+
+def test_several_organizations_route_by_email_domain_and_by_organization(roles: Roles) -> None:
+    """Each organization signs in with its own client; discovery picks by domain."""
+    with Session(roles.administrator) as db:
+        first = db.scalar(select(SsoConnection).where(SsoConnection.organization_id == ORG_1))
+        assert first is not None
+        first.allowed_email_domains = ["one.example"]
+        db.add(
+            SsoConnection(
+                organization_id=ORG_2,
+                issuer=ISSUER,
+                client_id="second-client",
+                allowed_email_domains=["two.example"],
+                enabled=True,
+            )
+        )
+        db.commit()
+    try:
+        with Session(roles.api) as db:
+            assert pre_tenant.discovery_organization(db, "ama@Two.Example") == ORG_2
+            assert pre_tenant.discovery_organization(db, "kofi@one.example") == ORG_1
+            assert pre_tenant.discovery_organization(db, "esi@elsewhere.example") is None
+            # Discovery leaves the pre-sign-in session unscoped.
+            assert "organization_id" not in db.info
+            assert db.scalar(select(func.count()).select_from(SsoConnection)) == 0
+        with Session(roles.api) as db:
+            assert pre_tenant.enter_sso_client_organization(db, ORG_2)
+            config = sso_config.resolve_client_config(db, ORG_2)
+            assert config is not None
+            assert config.client_id == "second-client"
+        with Session(roles.api) as db:
+            assert not pre_tenant.enter_sso_client_organization(db, "OR-NOSUCH01")
+        with Session(roles.api) as db, pytest.raises(HTTPException) as ambiguous:
+            _ = pre_tenant.enter_sso_client_organization(db, None)
+        assert ambiguous.value.status_code == 409
+        # The verified token's audience still decides the tenant.
+        with Session(roles.api) as db:
+            pre_tenant.enter_sso_organization(db, issuer=ISSUER, audience="second-client")
+            assert db.info["organization_id"] == ORG_2
+        # A second organization may not reuse another's client or email domain.
+        for client_id, domains in ((CLIENT_ID, ["three.example"]), ("third", ["one.example"])):
+            with Session(roles.api) as db, pytest.raises(HTTPException) as overlap:
+                pre_tenant.enter_organization(db, ORG_2)
+                _ = sso_config.upsert_connection(
+                    db,
+                    organization_id=ORG_2,
+                    issuer=ISSUER,
+                    client_id=client_id,
+                    client_secret=None,
+                    allowed_email_domains=domains,
+                    enabled=True,
+                    actor_user_id=None,
+                )
+            assert overlap.value.status_code == 409
+    finally:
+        with Session(roles.administrator) as db:
+            second = db.scalar(select(SsoConnection).where(SsoConnection.organization_id == ORG_2))
+            if second is not None:
+                db.delete(second)
+            first = db.scalar(select(SsoConnection).where(SsoConnection.organization_id == ORG_1))
+            assert first is not None
+            first.allowed_email_domains = []
+            db.commit()

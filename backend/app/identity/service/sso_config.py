@@ -8,6 +8,13 @@ single plaintext read path is :func:`resolve_client_config`, which serves the
 dashboard's server-to-server NextAuth config fetch (gated by ``SSO_INTERNAL_KEY``
 at the route layer) and the token-verification lookup in
 :mod:`app.identity.service.authentication`.
+
+Several organizations may each enable a connection. The dashboard learns which one
+a person signs in with from their email domain (:func:`discovery_organization`) or
+from an invitation link, and asks for that organization's client config. That
+choice only decides where the browser is sent: the tenant is still decided by the
+verified token's issuer and audience, so two enabled connections may never share an
+issuer and client id, and an email domain may route to one organization only.
 """
 
 from __future__ import annotations
@@ -113,6 +120,14 @@ def upsert_connection(  # noqa: PLR0913 - a connection is configured in one call
                 "domain — without it, any valid public account could sign up."
             ),
         )
+    if enabled:
+        _refuse_shared_routing(
+            db,
+            organization_id=organization_id,
+            issuer=issuer,
+            client_id=client_id.strip(),
+            domains=domains,
+        )
     connection = get_connection(db, organization_id)
     if connection is None:
         connection = SsoConnection(organization_id=organization_id)
@@ -141,6 +156,42 @@ def upsert_connection(  # noqa: PLR0913 - a connection is configured in one call
     db.commit()
     db.refresh(connection)
     return connection
+
+
+def _refuse_shared_routing(
+    db: Session, *, organization_id: str, issuer: str, client_id: str, domains: list[str]
+) -> None:
+    """Refuse an enabled connection another organization's enabled connection overlaps.
+
+    The same issuer and client id would make the verified token ambiguous, and the
+    same email domain would make discovery ambiguous; both fail closed at sign-in, so
+    refuse them when they are configured instead. The lookup runs through
+    :mod:`app.identity.service.pre_tenant` because the other organizations' rows are
+    invisible under this tenant's row-level security.
+    """
+    from app.identity.service import pre_tenant  # noqa: PLC0415 - pre_tenant imports this module
+
+    others = [
+        other
+        for other in pre_tenant.sso_organizations(db, issuer=issuer, audience=client_id)
+        if other != organization_id
+    ]
+    if others:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Another organization already signs in with this issuer and client id. "
+                "Each organization needs its own client at the identity provider."
+            ),
+        )
+    for domain in domains:
+        if any(
+            other != organization_id for other in pre_tenant.sso_domain_organizations(db, domain)
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Another organization already signs in people from {domain}.",
+            )
 
 
 def _open_secret(connection: SsoConnection) -> str:
@@ -197,26 +248,35 @@ def routing_audiences(audience: object) -> list[str]:
     return sorted({value for value in raw_audiences if isinstance(value, str) and value})
 
 
-#: Phase 1 is one IdP per deployment (see :func:`resolve_client_config`).
+#: Without an organization the dashboard can only start the one enabled connection.
 MULTIPLE_ENABLED_CONNECTIONS = HTTPException(
     status_code=status.HTTP_409_CONFLICT,
-    detail="Multiple enabled SSO connections; per-org sign-in is not built yet.",
+    detail="Several organizations sign in with SSO; say which organization is signing in.",
 )
 
 
-def resolve_client_config(db: Session) -> SsoClientConfig | None:
-    """The single enabled connection's full client config, secret included.
+def resolve_client_config(
+    db: Session, organization_id: str | None = None
+) -> SsoClientConfig | None:
+    """An enabled connection's full client config, secret included.
 
-    Phase 1 is one IdP per deployment: with several enabled connections the
-    dashboard cannot know which to initiate, so refuse loudly rather than pick
-    one (Phase 2's home-realm discovery lifts this).
+    With ``organization_id`` the caller has already entered that organization (see
+    :func:`app.identity.service.pre_tenant.enter_sso_client_organization`) and gets
+    its connection, or ``None`` when it has no enabled one. Without it, exactly one
+    enabled connection is served and several are refused: the dashboard cannot know
+    which to start, and must discover the organization first.
     """
-    connections = db.scalars(select(SsoConnection).where(SsoConnection.enabled.is_(True))).all()
-    if not connections:
-        return None
-    if len(connections) > 1:
-        raise MULTIPLE_ENABLED_CONNECTIONS
-    connection = connections[0]
+    if organization_id is not None:
+        connection = get_connection(db, organization_id)
+        if connection is None or not connection.enabled:
+            return None
+    else:
+        connections = db.scalars(select(SsoConnection).where(SsoConnection.enabled.is_(True))).all()
+        if not connections:
+            return None
+        if len(connections) > 1:
+            raise MULTIPLE_ENABLED_CONNECTIONS
+        connection = connections[0]
     return SsoClientConfig(
         issuer=connection.issuer,
         client_id=connection.client_id,

@@ -27,6 +27,8 @@ import type {
   BranchDirectoryRead,
   ErrorResponse,
   InstitutionDirectoryRead,
+  MemberInvitationRead,
+  MemberInviteRequest,
   MemberListRead,
 } from "../models/index";
 import {
@@ -60,6 +62,10 @@ import {
   ErrorResponseToJSON,
   InstitutionDirectoryReadFromJSON,
   InstitutionDirectoryReadToJSON,
+  MemberInvitationReadFromJSON,
+  MemberInvitationReadToJSON,
+  MemberInviteRequestFromJSON,
+  MemberInviteRequestToJSON,
   MemberListReadFromJSON,
   MemberListReadToJSON,
 } from "../models/index";
@@ -77,6 +83,10 @@ export interface CreateAuthorizationBindingRequest {
   bindingCreateRequest: BindingCreateRequest;
 }
 
+export interface InviteOrganizationMemberRequest {
+  memberInviteRequest: MemberInviteRequest;
+}
+
 export interface ListAuthorizationBindingsRequest {
   principalUserId?: string | null;
 }
@@ -92,6 +102,10 @@ export interface PreviewAuthorizationBindingRequest {
 export interface RejectAuthorizationAccessRequestRequest {
   requestId: string;
   accessRequestReject: AccessRequestReject;
+}
+
+export interface ResendOrganizationMemberInvitationRequest {
+  userId: string;
 }
 
 export interface RevokeAuthorizationBindingRequest {
@@ -287,6 +301,68 @@ export class AuthorizationApi extends runtime.BaseAPI {
     initOverrides?: RequestInit | runtime.InitOverrideFunction,
   ): Promise<BindingCreateResponse> {
     const response = await this.createAuthorizationBindingRaw(
+      requestParameters,
+      initOverrides,
+    );
+    return await response.value();
+  }
+
+  /**
+   * Create a member\'s account and email them a link to set up their sign-in.
+   * Invite Organization Member
+   */
+  async inviteOrganizationMemberRaw(
+    requestParameters: InviteOrganizationMemberRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<MemberInvitationRead>> {
+    if (requestParameters["memberInviteRequest"] == null) {
+      throw new runtime.RequiredError(
+        "memberInviteRequest",
+        'Required parameter "memberInviteRequest" was null or undefined when calling inviteOrganizationMember().',
+      );
+    }
+
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    headerParameters["Content-Type"] = "application/json";
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("HTTPBearer", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+    const response = await this.request(
+      {
+        path: `/api/v1/organization/members/invitations`,
+        method: "POST",
+        headers: headerParameters,
+        query: queryParameters,
+        body: MemberInviteRequestToJSON(
+          requestParameters["memberInviteRequest"],
+        ),
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      MemberInvitationReadFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Create a member\'s account and email them a link to set up their sign-in.
+   * Invite Organization Member
+   */
+  async inviteOrganizationMember(
+    requestParameters: InviteOrganizationMemberRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<MemberInvitationRead> {
+    const response = await this.inviteOrganizationMemberRaw(
       requestParameters,
       initOverrides,
     );
@@ -753,6 +829,66 @@ export class AuthorizationApi extends runtime.BaseAPI {
     initOverrides?: RequestInit | runtime.InitOverrideFunction,
   ): Promise<AccessRequestRead> {
     const response = await this.rejectAuthorizationAccessRequestRaw(
+      requestParameters,
+      initOverrides,
+    );
+    return await response.value();
+  }
+
+  /**
+   * Send the setup email again to a member who has not signed in yet.
+   * Resend Organization Member Invitation
+   */
+  async resendOrganizationMemberInvitationRaw(
+    requestParameters: ResendOrganizationMemberInvitationRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<MemberInvitationRead>> {
+    if (requestParameters["userId"] == null) {
+      throw new runtime.RequiredError(
+        "userId",
+        'Required parameter "userId" was null or undefined when calling resendOrganizationMemberInvitation().',
+      );
+    }
+
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    if (this.configuration && this.configuration.accessToken) {
+      const token = this.configuration.accessToken;
+      const tokenString = await token("HTTPBearer", []);
+
+      if (tokenString) {
+        headerParameters["Authorization"] = `Bearer ${tokenString}`;
+      }
+    }
+    const response = await this.request(
+      {
+        path: `/api/v1/organization/members/{user_id}/invitation`.replace(
+          `{${"user_id"}}`,
+          encodeURIComponent(String(requestParameters["userId"])),
+        ),
+        method: "POST",
+        headers: headerParameters,
+        query: queryParameters,
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      MemberInvitationReadFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Send the setup email again to a member who has not signed in yet.
+   * Resend Organization Member Invitation
+   */
+  async resendOrganizationMemberInvitation(
+    requestParameters: ResendOrganizationMemberInvitationRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<MemberInvitationRead> {
+    const response = await this.resendOrganizationMemberInvitationRaw(
       requestParameters,
       initOverrides,
     );

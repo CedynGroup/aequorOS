@@ -22,6 +22,8 @@ import type {
   SsoAccessRequestRead,
   SsoConnectionResponse,
   SsoConnectionUpdateRequest,
+  SsoDiscoveryRequest,
+  SsoDiscoveryResponse,
   SsoLoginRequest,
   SsoStatusResponse,
   TokenRefreshRequest,
@@ -48,6 +50,10 @@ import {
   SsoConnectionResponseToJSON,
   SsoConnectionUpdateRequestFromJSON,
   SsoConnectionUpdateRequestToJSON,
+  SsoDiscoveryRequestFromJSON,
+  SsoDiscoveryRequestToJSON,
+  SsoDiscoveryResponseFromJSON,
+  SsoDiscoveryResponseToJSON,
   SsoLoginRequestFromJSON,
   SsoLoginRequestToJSON,
   SsoStatusResponseFromJSON,
@@ -85,6 +91,10 @@ export interface AuthRejectSsoAccessRequestRequest {
 
 export interface AuthSsoRequest {
   ssoLoginRequest: SsoLoginRequest;
+}
+
+export interface AuthSsoDiscoverRequest {
+  ssoDiscoveryRequest: SsoDiscoveryRequest;
 }
 
 export interface AuthUpdateMeRequest {
@@ -654,6 +664,60 @@ export class AuthApi extends runtime.BaseAPI {
     initOverrides?: RequestInit | runtime.InitOverrideFunction,
   ): Promise<TokenResponse> {
     const response = await this.authSsoRaw(requestParameters, initOverrides);
+    return await response.value();
+  }
+
+  /**
+   * Public: which organization\'s single sign-on a work email uses.  The answer only decides where the browser is sent to sign in. The tenant is still decided by the verified token\'s issuer and audience.
+   * Sso Discover
+   */
+  async authSsoDiscoverRaw(
+    requestParameters: AuthSsoDiscoverRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<runtime.ApiResponse<SsoDiscoveryResponse>> {
+    if (requestParameters["ssoDiscoveryRequest"] == null) {
+      throw new runtime.RequiredError(
+        "ssoDiscoveryRequest",
+        'Required parameter "ssoDiscoveryRequest" was null or undefined when calling authSsoDiscover().',
+      );
+    }
+
+    const queryParameters: any = {};
+
+    const headerParameters: runtime.HTTPHeaders = {};
+
+    headerParameters["Content-Type"] = "application/json";
+
+    const response = await this.request(
+      {
+        path: `/api/v1/auth/sso/discover`,
+        method: "POST",
+        headers: headerParameters,
+        query: queryParameters,
+        body: SsoDiscoveryRequestToJSON(
+          requestParameters["ssoDiscoveryRequest"],
+        ),
+      },
+      initOverrides,
+    );
+
+    return new runtime.JSONApiResponse(response, (jsonValue) =>
+      SsoDiscoveryResponseFromJSON(jsonValue),
+    );
+  }
+
+  /**
+   * Public: which organization\'s single sign-on a work email uses.  The answer only decides where the browser is sent to sign in. The tenant is still decided by the verified token\'s issuer and audience.
+   * Sso Discover
+   */
+  async authSsoDiscover(
+    requestParameters: AuthSsoDiscoverRequest,
+    initOverrides?: RequestInit | runtime.InitOverrideFunction,
+  ): Promise<SsoDiscoveryResponse> {
+    const response = await this.authSsoDiscoverRaw(
+      requestParameters,
+      initOverrides,
+    );
     return await response.value();
   }
 

@@ -1864,6 +1864,12 @@ OBJECT_KINDS: Final[tuple[ObjectKind, ...]] = (
         ("/api/v1/auth/sso/access-requests/{user_id}",),
         bank_scoped=False,
     ),
+    ObjectKind(
+        "member",
+        _user,
+        ("/api/v1/organization/members/{user_id}",),
+        bank_scoped=False,
+    ),
     ObjectKind("icaap_cycle", _icaap_cycle, ("/api/v1/banks/{bank_id}/icaap/cycles/{cycle_id}",)),
     ObjectKind("icaap_section", _icaap_section),
     ObjectKind(

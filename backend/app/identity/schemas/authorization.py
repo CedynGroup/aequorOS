@@ -326,6 +326,28 @@ class MemberListRead(ClosedModel):
     members: list[MemberRead]
 
 
+class MemberInviteRequest(ClosedModel):
+    email: str = Field(min_length=3, max_length=320)
+    display_name: str | None = Field(default=None, max_length=255)
+
+    @field_validator("email")
+    @classmethod
+    def _email_shape(cls, value: str) -> str:
+        address = value.strip().lower()
+        local, _, domain = address.partition("@")
+        if not local or "." not in domain or " " in address:
+            raise ValueError("Enter a valid email address")
+        return address
+
+
+class MemberInvitationRead(ClosedModel):
+    user_id: UUID
+    email: str
+    #: email_sent: the setup email is on its way. existing_sign_in: the person
+    #: already has an AequorOS sign-in and can sign in now.
+    outcome: Literal["email_sent", "existing_sign_in"]
+
+
 class InstitutionDirectoryEntryRead(ClosedModel):
     id: str
     name: str

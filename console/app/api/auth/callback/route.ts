@@ -15,6 +15,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import {
   OAUTH_TXN_COOKIE,
   SESSION_COOKIE,
+  consoleBaseUrl,
   decodeCookie,
   discover,
   encodeCookie,
@@ -23,12 +24,19 @@ import {
   type OauthTxn,
 } from "@/lib/server-auth";
 
-import { oidcSessionExpiry, oidcSessionMaxAge } from "@/lib/workforce-oidc";
+import {
+  hasSecondFactor,
+  oidcSessionExpiry,
+  oidcSessionMaxAge,
+  secondFactorRequired,
+} from "@/lib/workforce-oidc";
 
 export const dynamic = "force-dynamic";
 
 function failure(req: NextRequest, code: string): NextResponse {
-  const res = NextResponse.redirect(new URL(`/login?error=${code}`, req.url));
+  const res = NextResponse.redirect(
+    new URL(`/login?error=${code}`, consoleBaseUrl(req)),
+  );
   res.cookies.set(OAUTH_TXN_COOKIE, "", { path: "/api/auth", maxAge: 0 });
   return res;
 }
@@ -88,6 +96,18 @@ export async function GET(req: NextRequest) {
   const claims = unverifiedJwtPayload(idToken);
   if (!claims) return failure(req, "malformed_id_token");
   if (claims.nonce !== txn.nonce) return failure(req, "nonce_mismatch");
+  if (secondFactorRequired(env.issuer) && !hasSecondFactor(claims)) {
+    // The provider passed the person through on an existing session that never
+    // recorded a code: right after they set up their authenticator, or once the
+    // session's record of the code has aged out. Ask once for a fresh sign-in, which
+    // collects the password and the code; if that still lacks one, stop.
+    if (txn.reauth) return failure(req, "second_factor_required");
+    const res = NextResponse.redirect(
+      new URL("/api/auth/login?reauth=1", consoleBaseUrl(req)),
+    );
+    res.cookies.set(OAUTH_TXN_COOKIE, "", { path: "/api/auth", maxAge: 0 });
+    return res;
+  }
   const email = claims.email;
   const exp = claims.exp;
   if (typeof email !== "string" || !email)
@@ -98,7 +118,10 @@ export async function GET(req: NextRequest) {
   const sessionExp = oidcSessionExpiry(exp, claims.iat, sessionLimit);
   if (sessionExp === null) return failure(req, "expired");
 
-  const res = NextResponse.redirect(new URL("/tenants", req.url));
+  // The configured origin, not the request's: the dev server reports
+  // localhost for 127.0.0.1, and the session cookie belongs to the origin the
+  // IdP returned to.
+  const res = NextResponse.redirect(new URL("/tenants", consoleBaseUrl(req)));
   res.cookies.set(OAUTH_TXN_COOKIE, "", { path: "/api/auth", maxAge: 0 });
   res.cookies.set(
     SESSION_COOKIE,

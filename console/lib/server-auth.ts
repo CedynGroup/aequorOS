@@ -87,6 +87,8 @@ export function consoleBaseUrl(req: NextRequest): string {
 export interface DiscoveryDocument {
   authorization_endpoint: string;
   token_endpoint: string;
+  /** RP-initiated logout (Keycloak); absent for providers without one (Google). */
+  end_session_endpoint?: string;
 }
 
 const discoveryCache = new Map<string, DiscoveryDocument>();
@@ -113,10 +115,13 @@ export async function discover(issuer: string): Promise<DiscoveryDocument> {
       `OIDC discovery for ${issuer} returned no usable endpoints.`,
     );
   }
-  const usable = {
+  const usable: DiscoveryDocument = {
     authorization_endpoint: requireServiceHttps(doc.authorization_endpoint),
     token_endpoint: requireServiceHttps(doc.token_endpoint),
   };
+  if (typeof doc.end_session_endpoint === "string") {
+    usable.end_session_endpoint = requireServiceHttps(doc.end_session_endpoint);
+  }
   discoveryCache.set(issuer, usable);
   return usable;
 }
@@ -157,6 +162,8 @@ export interface OauthTxn {
   nonce: string;
   verifier: string;
   redirect_uri: string;
+  /** Set when this sign-in was forced fresh (prompt=login) to collect a second factor. */
+  reauth?: boolean;
 }
 
 /**

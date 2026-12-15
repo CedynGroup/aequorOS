@@ -30,6 +30,7 @@ const ERRORS: Record<string, string> = {
   session_expired: "Your session has ended. Sign in again to continue.",
   idp_unreachable: "The sign-in service could not be reached. Try again in a moment.",
   idp_refused: "The sign-in service did not sign you in.",
+  second_factor_required: "Sign-in needs your authenticator code. Sign in again and enter the code when asked.",
   sign_in_expired: "The sign-in took too long or was started in another window. Start again.",
   state_mismatch: "The sign-in could not be confirmed. Start again.",
   token_exchange_failed: "The sign-in service did not complete the sign-in. Try again.",
