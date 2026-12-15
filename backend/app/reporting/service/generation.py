@@ -27,7 +27,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 from fastapi import HTTPException, status
@@ -907,7 +907,7 @@ def _stamp_formula_workbook(definition: ReturnDefinition, snapshot: dict[str, An
     )
 
     if definition.generator in WORKING_ARTIFACT_FILING_GENERATORS.get("xlsx_working", frozenset()):
-        metadata: dict[str, Any] = snapshot.setdefault("metadata", {})
+        metadata = cast("dict[str, object]", snapshot.setdefault("metadata", {}))
         metadata["formula_workbook"] = "filed"
         # Formulas sit in the report tabs themselves since 2026-12-14; a package
         # generated before keeps the separate calculation tab it was exported with.

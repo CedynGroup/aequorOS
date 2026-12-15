@@ -1338,10 +1338,26 @@ def test_sdi_irrbb_uses_net_own_funds_and_omits_bank_outlier_fields(
     payload = published_bytes(
         db_session, storage, slug=bank.storage_slug, context_path=artifact.object_path
     )
+    # The calculations live in the return's own tabs; the Formula Check tab
+    # recalculates each one against the filed figure.
     workbook = load_workbook(io.BytesIO(payload), data_only=False)
-    calculations = workbook["Working Calculations"]
-    assert calculations["D6"].data_type == "f"
-    assert calculations["D6"].value == "=B6-C6"
+    assert "Working Calculations" not in workbook.sheetnames
+    formulas = [
+        cell.value
+        for sheet in workbook.worksheets
+        if sheet.title not in {"Formula Check", "Inputs"}
+        for row in sheet.iter_rows()
+        for cell in row
+        if cell.data_type == "f"
+    ]
+    assert formulas, "the return's own tabs carry formulas"
+    saved = load_workbook(io.BytesIO(payload), data_only=True)
+    checks = [
+        row[6]
+        for row in saved["Formula Check"].iter_rows(values_only=True)
+        if row and len(row) > 6 and row[6] in {"MATCH", "CHECK"}
+    ]
+    assert checks and set(checks) == {"MATCH"}
 
 
 # ---------------------------------------------------------------------------

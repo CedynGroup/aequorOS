@@ -94,6 +94,11 @@ CROSS_TENANT_BY_DESIGN: dict[str, str] = {
         "to compare against. Holds hashes and metadata only, and every endpoint that "
         "consumes it filters by org (CLAUDE.md pins this)."
     ),
+    "operator_gateway_change_requests": (
+        "Staff control plane: two-person requests to change who may file through the "
+        "reporting gateway, written and read only through the operator entrypoint "
+        "(app/operator/) under its BYPASSRLS session, like operator_audit_log."
+    ),
     "operator_inspector_sessions": (
         "Staff control plane. The operator API is a separate entrypoint running a "
         "cross-tenant BYPASSRLS session by design, and a route-isolation test pins "

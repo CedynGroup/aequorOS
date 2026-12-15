@@ -219,8 +219,8 @@ def test_submission_auto_mints_the_xlsx_despite_a_control_character(
     point of the test is unchanged: none of them fails on the character."""
     package = _prepare(db_session, board_challenge="Soft\x0bline break from Word.")
     filed, detail = workflow._filing_set(db_session, MAKER, package)  # noqa: SLF001
-    assert detail["auto_exported_kinds"] == ["xlsx", "pdf", "csv"]
-    assert sorted(artifact.kind for artifact in filed) == ["csv", "pdf", "xlsx"]
+    assert detail["auto_exported_kinds"] == ["xlsx", "pdf", "xlsx_working", "csv"]
+    assert sorted(artifact.kind for artifact in filed) == ["csv", "pdf", "xlsx", "xlsx_working"]
 
 
 def test_xml_safe_is_the_identity_on_ordinary_text() -> None:

@@ -29,8 +29,10 @@ from typing import Final, cast
 from xml.sax.saxutils import escape
 
 from openpyxl import Workbook, load_workbook
+from openpyxl.cell.cell import Cell
 from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
+from openpyxl.utils.cell import column_index_from_string, coordinate_from_string
 from openpyxl.worksheet.worksheet import Worksheet
 
 from app.reporting.service.bog_forms.formulas import (
@@ -191,8 +193,10 @@ class _Plan:
         sheet = own
         if title:
             sheet = cast(Worksheet, self.workbook[title[1:-1].replace("''", "'")])
-        target = sheet[cell]
-        return target.data_type in {"n", "f"} and target.value is not None
+        column, row = coordinate_from_string(cell)
+        target = sheet.cell(row=row, column=column_index_from_string(column))
+        value: object = target.value
+        return target.data_type in {"n", "f"} and value is not None
 
     def each(self, table: Table, key: str, template: str, how: str, **refs: str | None) -> None:
         for row in table.rows:
@@ -1465,9 +1469,7 @@ def _check_tab(
     sheet.cell(row=1, column=1, value=heading[0]).font = Font(bold=True, color="9C0006")
     sheet.cell(row=2, column=1, value="Formula Check").font = Font(bold=True, size=12)
     sheet.cell(row=3, column=1, value=heading[1]).font = Font(italic=True, size=9)
-    summary = (
-        f"{len(accepted)} cells are live formulas that give the filed figure."
-    )
+    summary = f"{len(accepted)} cells are live formulas that give the filed figure."
     if kept:
         summary += (
             f" {len(kept)} cells keep the filed figure as a number, because recalculating them "
@@ -1533,7 +1535,8 @@ def write_live_formulas(  # noqa: PLR0913 - one workbook, fully described
     accepted = _proven(plan, formulas, sealed)
     for formula in accepted.values():
         table = formula.table
-        table.sheet.cell(row=formula.row, column=table.columns[formula.key]).value = formula.text
+        target = cast(Cell, table.sheet.cell(row=formula.row, column=table.columns[formula.key]))
+        target.value = formula.text
     if plan.proposed:
         sheet = cast(Worksheet, workbook.create_sheet(check_title))
         _check_tab(sheet, plan, accepted, sealed, heading)

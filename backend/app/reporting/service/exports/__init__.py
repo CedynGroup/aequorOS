@@ -27,7 +27,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal, cast
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -358,6 +358,7 @@ def export_package_version(
     )
 
     extension = kind
+    typed_snapshot = cast("dict[str, Any]", snapshot)
     if kind == "xlsx_working":
         # Official BSD forms preserve the regulator's own workbook formulas. Every
         # other return with a formula workbook (CAR-RWA, FX-NOP, NPL, the SDI
@@ -369,9 +370,11 @@ def export_package_version(
             payload = render_bog_form_xlsx(
                 definition.code, snapshot, bank, package.generated_at, mode="working"
             )
-            if has_live_formulas(snapshot):
+            if has_live_formulas(typed_snapshot):
                 payload = normalize_zip(with_saved_results(payload), package.generated_at)
-        elif definition.supports_working_copy and working_copy_exists(definition.code, snapshot):
+        elif definition.supports_working_copy and working_copy_exists(
+            definition.code, typed_snapshot
+        ):
             payload = render_xlsx(
                 rendered,
                 generated_at=package.generated_at,
