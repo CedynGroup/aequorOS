@@ -98,4 +98,24 @@ describe("POST /api/auth/sso-organization", () => {
     const response = await POST(request({ email: "ama@bank.example" }));
     expect(await response.json()).toEqual({ organization_id: null });
   });
+  it("treats a refused discovery as no SSO", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(null, { status: 503 })),
+    );
+    const response = await POST(request({ email: "ama@bank.example" }));
+    expect(await response.json()).toEqual({ organization_id: null });
+  });
+
+  it("refuses a body that is not JSON", async () => {
+    const response = await POST(
+      new NextRequest("https://bank.example/api/auth/sso-organization", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", host: "bank.example" },
+        body: "{not json",
+      }),
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "invalid_body" });
+  });
 });

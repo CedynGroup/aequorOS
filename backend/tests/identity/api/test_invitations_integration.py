@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from uuid import UUID
 
 import pytest
@@ -18,7 +19,6 @@ from app.core.authorization import (
     SensitivityScope,
 )
 from app.core.config import IdentitySettings, get_settings
-from app.db.base import utc_now
 from app.db.session import get_sessionmaker
 from app.identity.models.sso_connection import SsoConnection
 from app.identity.service import authorization, invitations
@@ -173,7 +173,7 @@ def test_resend_sends_the_link_again_until_they_sign_in(
     with _session() as db:
         user = db.get(User, user_id)
         assert user is not None
-        user.last_login_at = utc_now()
+        user.last_login_at = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
         user.sso_subject = "kc-1"
         db.commit()
     again = owner_client.post(

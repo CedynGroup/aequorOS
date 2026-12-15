@@ -228,18 +228,19 @@ def test_several_organizations_route_by_email_domain_and_by_organization(roles: 
             assert db.info["organization_id"] == ORG_2
         # A second organization may not reuse another's client or email domain.
         for client_id, domains in ((CLIENT_ID, ["three.example"]), ("third", ["one.example"])):
-            with Session(roles.api) as db, pytest.raises(HTTPException) as overlap:
+            with Session(roles.api) as db:
                 pre_tenant.enter_organization(db, ORG_2)
-                _ = sso_config.upsert_connection(
-                    db,
-                    organization_id=ORG_2,
-                    issuer=ISSUER,
-                    client_id=client_id,
-                    client_secret=None,
-                    allowed_email_domains=domains,
-                    enabled=True,
-                    actor_user_id=None,
-                )
+                with pytest.raises(HTTPException) as overlap:
+                    _ = sso_config.upsert_connection(
+                        db,
+                        organization_id=ORG_2,
+                        issuer=ISSUER,
+                        client_id=client_id,
+                        client_secret=None,
+                        allowed_email_domains=domains,
+                        enabled=True,
+                        actor_user_id=None,
+                    )
             assert overlap.value.status_code == 409
     finally:
         with Session(roles.administrator) as db:

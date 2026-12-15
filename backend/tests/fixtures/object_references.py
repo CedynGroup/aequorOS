@@ -2017,6 +2017,7 @@ MODEL_BY_KIND: Final[Mapping[str, type]] = {
     "integration_key": IntegrationKey,
     "binding": AuthorizationBinding,
     "access_request": User,
+    "member": User,
     "bi_dashboard": BiDashboard,
     "bi_measure": BiMeasure,
     "bi_alert": BiAlert,
