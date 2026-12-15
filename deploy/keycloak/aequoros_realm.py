@@ -20,6 +20,10 @@ authenticator. Keycloak sends that email, so ``--smtp-from-env`` configures the
 realm's mail server from ``SMTP_HOST``, ``SMTP_PORT``, ``SMTP_STARTTLS``,
 ``SMTP_USERNAME``, ``SMTP_PASSWORD`` and ``SMTP_FROM`` (the bank API's own names).
 
+``--theme`` switches the realm's sign-in screens and emails to the AequorOS theme
+(``deploy/keycloak/theme/aequoros``). Install the theme on the server first: until
+it is there, Keycloak keeps showing its own screens.
+
 Everyone signs in with a password AND an authenticator code: the realm's browser
 flow requires OTP unconditionally, so a user with no authenticator is made to set
 one up before the first sign-in completes. Tokens carry ``amr`` (``pwd`` and ``otp``)
@@ -33,7 +37,7 @@ Usage (stdlib only; the admin password is read from the environment or prompted)
 
     KEYCLOAK_ADMIN_USER=admin python3 deploy/keycloak/aequoros_realm.py \\
         --server https://sso.cedynhq.com --hosts production [--hosts local] \\
-        [--organization OR-XXXXXXXX ...] [--smtp-from-env] \\
+        [--organization OR-XXXXXXXX ...] [--smtp-from-env] [--theme] \\
         [--secrets-out ~/.aequoros/keycloak-client-secrets.env]
 
     python3 deploy/keycloak/aequoros_realm.py --plan --hosts production   # print, change nothing
@@ -379,6 +383,22 @@ def apply_realm(kc: Keycloak, changed: list[str]) -> bool:
     return True
 
 
+#: The AequorOS theme (deploy/keycloak/theme/aequoros): sign-in screens and emails.
+THEME_SETTINGS: Final[dict[str, str]] = {"loginTheme": "aequoros", "emailTheme": "aequoros"}
+
+
+def apply_theme(kc: Keycloak, changed: list[str]) -> None:
+    """Point the realm's sign-in screens and emails at the AequorOS theme."""
+    current = kc.call("GET", f"/{REALM}")
+    drift = {k: v for k, v in THEME_SETTINGS.items() if current.get(k) != v}
+    if not drift:
+        return
+    kc.call("PUT", f"/{REALM}", {**current, **drift})
+    _say(changed, "theme: " + ", ".join(sorted(drift)))
+    for key in sorted(drift):
+        print(f"      {key}: {_diff(current.get(key), drift[key])}")
+
+
 def apply_groups(kc: Keycloak, changed: list[str]) -> None:
     present = {
         g["name"] for g in kc.call("GET", f"/{REALM}/groups?briefRepresentation=true&max=500")
@@ -696,6 +716,11 @@ def main(argv: list[str]) -> int:
         action="store_true",
         help="set the realm's mail server from SMTP_* (invitation emails need it)",
     )
+    parser.add_argument(
+        "--theme",
+        action="store_true",
+        help="use the AequorOS sign-in screens and emails (install the theme first)",
+    )
     parser.add_argument("--secrets-out", type=Path)
     args = parser.parse_args(argv)
     organizations = tuple(dict.fromkeys(org.strip().upper() for org in args.organization))
@@ -708,7 +733,7 @@ def main(argv: list[str]) -> int:
         print(
             json.dumps(
                 {
-                    "realm": REALM_SETTINGS,
+                    "realm": {**REALM_SETTINGS, **(THEME_SETTINGS if args.theme else {})},
                     "groups": GATEWAY_GROUPS,
                     "clients": [
                         {**s.representation(), "protocolMappers": s.mappers()} for s in specs
@@ -733,6 +758,8 @@ def main(argv: list[str]) -> int:
     apply_browser_flow(kc, changed)
     if smtp is not None:
         apply_smtp(kc, smtp, changed)
+    if args.theme:
+        apply_theme(kc, changed)
     secrets = apply_clients(kc, specs, changed)
     apply_identity_admin_roles(kc, changed)
     print("  no changes" if not changed else f"{len(changed)} change(s).")

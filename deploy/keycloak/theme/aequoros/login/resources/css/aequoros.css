@@ -1,0 +1,1093 @@
+/*
+ * AequorOS sign-in screens.
+ *
+ * Two looks, chosen by template.ftl from the application signing in:
+ *   .aq-bank, .aq-console  the product's dark editorial sign-in (bank.aequoros.com,
+ *                          console.aequoros.com/login)
+ *   .aq-portal             the AequorOS Portal sign-in (navy panel, light card)
+ *
+ * The inherited page templates are built from PatternFly v5 classes; this file
+ * points PatternFly's variables at the AequorOS palette and restyles the few
+ * components the sign-in screens use.
+ */
+
+@font-face {
+  font-family: "Inter";
+  src: url("../fonts/inter-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Fraunces";
+  src: url("../fonts/fraunces-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ---- Palettes --------------------------------------------------------------- */
+
+.aq {
+  --aq-font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --aq-display: "Fraunces", "Times New Roman", serif;
+}
+
+.aq-bank,
+.aq-console {
+  --aq-page: #17202f;
+  --aq-brand-bg: #070c15;
+  --aq-heading: #edf2f9;
+  --aq-text: #c6d0de;
+  --aq-muted: #8494a9;
+  --aq-faint: #5c6b80;
+  --aq-line: #223047;
+  --aq-line-strong: #2e3e58;
+  --aq-label: #edf2f9;
+  --aq-input-bg: rgba(70, 90, 126, 0.4);
+  --aq-input-border: #2e3e58;
+  --aq-input-text: #ffffff;
+  --aq-input-radius: 6px;
+  --aq-input-height: 42px;
+  --aq-primary: #3b82f6;
+  --aq-primary-hover: #60a5fa;
+  --aq-primary-text: #ffffff;
+  --aq-btn-radius: 6px;
+  --aq-btn-height: 44px;
+  --aq-btn-weight: 500;
+  --aq-secondary-bg: #1c2737;
+  --aq-secondary-hover: #223047;
+  --aq-link: #4d9fff;
+  --aq-link-hover: #74b4ff;
+  --aq-focus: #74b4ff;
+  --aq-focus-ring: rgba(116, 180, 255, 0.28);
+  --aq-crit: #f26d6d;
+  --aq-crit-bg: rgba(242, 109, 109, 0.1);
+  --aq-crit-line: rgba(242, 109, 109, 0.35);
+  --aq-ok: #35c28d;
+  --aq-ok-bg: rgba(53, 194, 141, 0.1);
+  --aq-ok-line: rgba(53, 194, 141, 0.35);
+  --aq-warn: #f5a623;
+  --aq-warn-bg: rgba(245, 166, 35, 0.1);
+  --aq-warn-line: rgba(245, 166, 35, 0.35);
+  --aq-info-bg: rgba(77, 159, 255, 0.1);
+  --aq-info-line: rgba(77, 159, 255, 0.35);
+  --aq-tile: #101827;
+}
+
+.aq-portal {
+  --aq-page: #f4f6f8;
+  --aq-brand-bg: #0f1e36;
+  --aq-heading: #0e1726;
+  --aq-text: #344054;
+  --aq-muted: #4b5565;
+  --aq-faint: #6b7585;
+  --aq-line: #dde2e8;
+  --aq-line-strong: #c9d0d9;
+  --aq-label: #0e1726;
+  --aq-input-bg: #ffffff;
+  --aq-input-border: #c9d0d9;
+  --aq-input-text: #0e1726;
+  --aq-input-radius: 8px;
+  --aq-input-height: 44px;
+  --aq-primary: #1f4fd1;
+  --aq-primary-hover: #163a9c;
+  --aq-primary-text: #ffffff;
+  --aq-btn-radius: 8px;
+  --aq-btn-height: 48px;
+  --aq-btn-weight: 600;
+  --aq-secondary-bg: #ffffff;
+  --aq-secondary-hover: #f4f6f8;
+  --aq-link: #1f4fd1;
+  --aq-link-hover: #163a9c;
+  --aq-focus: #1f4fd1;
+  --aq-focus-ring: rgba(31, 79, 209, 0.2);
+  --aq-crit: #a12a2a;
+  --aq-crit-bg: #fbe7e7;
+  --aq-crit-line: #f3c9c9;
+  --aq-ok: #0b4f2e;
+  --aq-ok-bg: #eaf5ef;
+  --aq-ok-line: #bfe3cf;
+  --aq-warn: #7a4b00;
+  --aq-warn-bg: #fdf3e1;
+  --aq-warn-line: #f2d9a6;
+  --aq-info-bg: #e6eefc;
+  --aq-info-line: #c8d8f7;
+  --aq-tile: #f4f6f8;
+}
+
+/* PatternFly reads these; pointing them at the palette restyles every inherited
+   component that uses them (text, links, borders, focus, check boxes, lists). */
+.aq {
+  --pf-v5-global--FontFamily--text: var(--aq-font);
+  --pf-v5-global--FontFamily--heading: var(--aq-font);
+  --pf-v5-global--FontFamily--sans-serif: var(--aq-font);
+  --pf-v5-global--Color--100: var(--aq-text);
+  --pf-v5-global--Color--200: var(--aq-muted);
+  --pf-v5-global--Color--dark-100: var(--aq-text);
+  --pf-v5-global--Color--dark-200: var(--aq-muted);
+  --pf-v5-global--BackgroundColor--100: transparent;
+  --pf-v5-global--BackgroundColor--200: var(--aq-tile);
+  --pf-v5-global--BorderColor--100: var(--aq-line);
+  --pf-v5-global--BorderColor--200: var(--aq-line);
+  --pf-v5-global--BorderColor--300: var(--aq-line);
+  --pf-v5-global--link--Color: var(--aq-link);
+  --pf-v5-global--link--Color--hover: var(--aq-link-hover);
+  --pf-v5-global--primary-color--100: var(--aq-primary);
+  --pf-v5-global--primary-color--200: var(--aq-primary-hover);
+  --pf-v5-global--active-color--100: var(--aq-focus);
+  --pf-v5-global--danger-color--100: var(--aq-crit);
+  --pf-v5-global--success-color--100: var(--aq-ok);
+  --pf-v5-global--FontSize--md: 14px;
+  --pf-v5-global--FontSize--sm: 13px;
+  --pf-v5-c-form--GridGap: 16px;
+}
+
+/* ---- Page ------------------------------------------------------------------- */
+
+html.aq-html,
+html.aq-html body {
+  height: auto;
+  min-height: 100%;
+  background: var(--aq-page);
+}
+
+html.aq-html-portal {
+  background: #f4f6f8;
+}
+
+html.aq-html-bank,
+html.aq-html-console {
+  background: #17202f;
+}
+
+body.aq {
+  margin: 0;
+  font-family: var(--aq-font);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--aq-text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.aq-shell {
+  display: grid;
+  min-height: 100vh;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 520px);
+}
+
+.aq-side {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  background: var(--aq-page);
+}
+
+/* PatternFly's login layout is replaced wholesale. */
+.aq .aq-panel.pf-v5-c-login__main {
+  width: 100%;
+  max-width: 384px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  align-self: center;
+}
+
+.aq .aq-header.pf-v5-c-login__main-header,
+.aq .aq-body.pf-v5-c-login__main-body,
+.aq .pf-v5-c-login__main-footer {
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+
+.aq .aq-header.pf-v5-c-login__main-header {
+  display: block;
+  margin-bottom: 28px;
+}
+
+.aq .aq-title {
+  margin: 0;
+  font-family: var(--aq-font);
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--aq-heading);
+}
+
+.aq-lede {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.625;
+  color: var(--aq-muted);
+}
+
+.aq-compact-brand {
+  display: none;
+  margin-bottom: 40px;
+}
+
+/* ---- Editorial brand panel (bank, console) ---------------------------------- */
+
+.aq-brand-editorial {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  padding: 48px;
+  background: var(--aq-brand-bg);
+  color: #ffffff;
+}
+
+.aq-arc {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 100%;
+  width: auto;
+  pointer-events: none;
+}
+
+.aq-arc-line {
+  stroke-dasharray: 1400;
+  stroke-dashoffset: 1400;
+  animation: aqArc 1.8s cubic-bezier(0.22, 0.61, 0.36, 1) 0.3s forwards;
+}
+
+.aq-arc-accent {
+  stroke-dasharray: 190 1210;
+  stroke-dashoffset: 1400;
+  animation: aqTravel 16s linear 0.5s infinite;
+}
+
+@keyframes aqArc {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes aqTravel {
+  from {
+    stroke-dashoffset: 1400;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aq-arc-line,
+  .aq-arc-accent {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}
+
+.aq-wordmark {
+  position: relative;
+  line-height: 1;
+}
+
+.aq-wordmark-name {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: #ffffff;
+}
+
+.aq-wordmark-tag {
+  margin-top: 2px;
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(202, 220, 252, 0.9);
+}
+
+/* The console sets its wordmark in the display serif. */
+.aq-wordmark-console .aq-wordmark-name {
+  font-family: var(--aq-display);
+}
+
+.aq-wordmark-console .aq-wordmark-tag {
+  margin-top: 4px;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--aq-muted);
+}
+
+.aq-wordmark-plain .aq-wordmark-name {
+  color: var(--aq-heading);
+}
+
+.aq-wordmark-plain .aq-wordmark-tag {
+  color: var(--aq-muted);
+}
+
+.aq-statement {
+  position: relative;
+  max-width: 672px;
+}
+
+.aq-display {
+  margin: 0;
+  font-family: var(--aq-display);
+  font-weight: 500;
+  font-size: 80px;
+  line-height: 1.04;
+  letter-spacing: -0.025em;
+  color: #ffffff;
+}
+
+.aq-dot {
+  color: #4d9fff;
+}
+
+.aq-statement-copy {
+  max-width: 448px;
+  margin: 32px 0 0;
+  font-size: 16px;
+  line-height: 1.625;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.aq-legal {
+  position: relative;
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: rgba(255, 255, 255, 0.35);
+}
+
+/* ---- Portal brand panel ----------------------------------------------------- */
+
+.aq-portal .aq-shell {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.aq-portal .aq-side {
+  padding: 48px 32px;
+}
+
+.aq-portal .aq-panel.pf-v5-c-login__main {
+  max-width: 420px;
+  padding: 36px 32px;
+  border: 1px solid var(--aq-line);
+  border-radius: 14px;
+  background: #ffffff;
+}
+
+.aq-portal .aq-header.pf-v5-c-login__main-header {
+  margin-bottom: 22px;
+}
+
+.aq-brand-portal {
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+  padding: 48px 56px;
+  background: var(--aq-brand-bg);
+  color: #dce4f0;
+}
+
+.aq-portal-id {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.aq-portal-id img {
+  flex: none;
+}
+
+.aq-portal-id-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.aq-portal-id-name {
+  font-size: 16px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.aq-portal-id-sub {
+  font-size: 13px;
+  color: #a9b7cc;
+}
+
+.aq-portal-lead {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 520px;
+  margin-top: auto;
+}
+
+.aq-portal-headline {
+  margin: 0;
+  font-size: 36px;
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: #ffffff;
+}
+
+.aq-portal-copy {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.55;
+  color: #c3cede;
+}
+
+.aq-portal-points {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 520px;
+  margin: 0 0 auto;
+  padding: 0;
+  list-style: none;
+}
+
+.aq-portal-points li {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.aq-portal-point-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: #1b3358;
+}
+
+.aq-portal-point-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.aq-portal-point-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.aq-portal-point-body {
+  font-size: 14px;
+  line-height: 1.5;
+  color: #c3cede;
+}
+
+/* The portal's notes under the sign-in button. */
+.aq-note {
+  margin-top: 22px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: #f4f6f8;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #344054;
+}
+
+.aq-rule {
+  height: 1px;
+  margin: 22px 0;
+  background: #eef0f3;
+}
+
+.aq-aside {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--aq-muted);
+}
+
+.aq-aside-title {
+  font-weight: 600;
+  color: var(--aq-heading);
+}
+
+.aq .aq-footer.pf-v5-c-login__main-footer {
+  margin-top: 28px;
+  padding-top: 16px;
+  border-top: 1px solid var(--aq-line);
+}
+
+.aq-portal .aq-footer.pf-v5-c-login__main-footer {
+  margin-top: 22px;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.aq-restricted {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--aq-faint);
+}
+
+/* ---- Forms ------------------------------------------------------------------ */
+
+.aq .pf-v5-c-form {
+  gap: 16px;
+}
+
+.aq .pf-v5-c-form__group-label {
+  padding-bottom: 6px;
+}
+
+.aq .pf-v5-c-form__label,
+.aq .pf-v5-c-form__label-text {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--aq-label);
+}
+
+.aq-portal .pf-v5-c-form__label,
+.aq-portal .pf-v5-c-form__label-text {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.aq .pf-v5-c-form__label-required {
+  color: var(--aq-crit);
+}
+
+/* Text fields: PatternFly draws the border with pseudo-elements; one plain
+   border is drawn on the field instead. */
+.aq .pf-v5-c-form-control {
+  --pf-v5-c-form-control--BackgroundColor: var(--aq-input-bg);
+  --pf-v5-c-form-control--Color: var(--aq-input-text);
+  min-height: var(--aq-input-height);
+  border: 1px solid var(--aq-input-border);
+  border-radius: var(--aq-input-radius);
+  background: var(--aq-input-bg);
+  color: var(--aq-input-text);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.aq .pf-v5-c-form-control::before,
+.aq .pf-v5-c-form-control::after {
+  border: 0 !important;
+}
+
+.aq .pf-v5-c-form-control > input,
+.aq .pf-v5-c-form-control > select,
+.aq .pf-v5-c-form-control > textarea {
+  height: calc(var(--aq-input-height) - 2px);
+  padding: 0 12px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--aq-input-text);
+  font-family: var(--aq-font);
+  font-size: 14px;
+}
+
+.aq .pf-v5-c-form-control > input::placeholder {
+  color: var(--aq-faint);
+}
+
+.aq .pf-v5-c-form-control:focus-within {
+  border-color: var(--aq-focus);
+  box-shadow: 0 0 0 3px var(--aq-focus-ring);
+}
+
+.aq .pf-v5-c-form-control.pf-m-error {
+  border-color: var(--aq-crit);
+}
+
+.aq .pf-v5-c-form-control.pf-m-readonly {
+  background: transparent;
+  border-style: dashed;
+}
+
+.aq .pf-v5-c-form-control.pf-m-readonly > input {
+  color: var(--aq-text);
+}
+
+.aq .pf-v5-c-form-control__utilities {
+  padding-right: 12px;
+}
+
+.aq .pf-v5-c-form-control__icon.pf-m-status {
+  color: var(--aq-crit);
+}
+
+/* Browser autofill keeps the field's own colours. */
+.aq .pf-v5-c-form-control > input:-webkit-autofill {
+  -webkit-text-fill-color: var(--aq-input-text);
+  -webkit-box-shadow: 0 0 0 1000px var(--aq-input-bg) inset;
+  box-shadow: 0 0 0 1000px var(--aq-input-bg) inset;
+  caret-color: var(--aq-input-text);
+}
+
+.aq-bank .pf-v5-c-form-control > input:-webkit-autofill,
+.aq-console .pf-v5-c-form-control > input:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px #2a3549 inset;
+  box-shadow: 0 0 0 1000px #2a3549 inset;
+}
+
+/* Field plus button (show password, use a different email). */
+.aq .pf-v5-c-input-group {
+  gap: 8px;
+}
+
+.aq .pf-v5-c-input-group__item .pf-v5-c-button.pf-m-control {
+  width: var(--aq-input-height);
+  min-height: var(--aq-input-height);
+  padding: 0;
+  border: 1px solid var(--aq-input-border);
+  border-radius: var(--aq-input-radius);
+  background: var(--aq-input-bg);
+  color: var(--aq-muted);
+}
+
+.aq .pf-v5-c-input-group__item .pf-v5-c-button.pf-m-control::after {
+  border: 0;
+}
+
+.aq .pf-v5-c-input-group__item .pf-v5-c-button.pf-m-control:hover {
+  color: var(--aq-heading);
+  border-color: var(--aq-line-strong);
+}
+
+.aq .kc-login-tooltip .kc-tooltip-text {
+  display: none;
+}
+
+/* Helper and error text under a field. */
+.aq .pf-v5-c-form__helper-text,
+.aq .pf-v5-c-helper-text {
+  font-size: 12px;
+  color: var(--aq-muted);
+}
+
+.aq .pf-v5-c-helper-text__item-text.pf-m-error,
+.aq .kc-feedback-text.pf-m-error,
+.aq span[id^="input-error"] {
+  color: var(--aq-crit);
+  font-size: 12px;
+}
+
+/* Remember me, and other check boxes. */
+.aq .pf-v5-c-check {
+  align-items: center;
+  column-gap: 8px;
+}
+
+.aq .pf-v5-c-check__input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--aq-primary);
+}
+
+.aq .pf-v5-c-check__label {
+  font-size: 13px;
+  color: var(--aq-text);
+}
+
+/* ---- Buttons ---------------------------------------------------------------- */
+
+.aq .pf-v5-c-form__actions {
+  margin: 0;
+  padding-top: 8px;
+  gap: 12px;
+}
+
+.aq .pf-v5-c-form__actions > * {
+  margin: 0;
+}
+
+.aq .pf-v5-c-button {
+  font-family: var(--aq-font);
+  font-size: 14px;
+  font-weight: var(--aq-btn-weight);
+  border-radius: var(--aq-btn-radius);
+}
+
+.aq .pf-v5-c-button.pf-m-primary,
+.aq input.pf-v5-c-button.pf-m-primary {
+  --pf-v5-c-button--after--BorderWidth: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--aq-btn-height);
+  padding: 0 16px;
+  border: 0;
+  background: var(--aq-primary);
+  color: var(--aq-primary-text);
+  transition: background-color 0.15s ease;
+}
+
+.aq-portal .pf-v5-c-button.pf-m-primary {
+  font-size: 15px;
+}
+
+.aq .pf-v5-c-button.pf-m-primary:hover,
+.aq .pf-v5-c-button.pf-m-primary:focus {
+  background: var(--aq-primary-hover);
+  color: var(--aq-primary-text);
+}
+
+.aq .pf-v5-c-button.pf-m-secondary,
+.aq .pf-v5-c-button.pf-m-tertiary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--aq-btn-height);
+  padding: 0 16px;
+  border: 1px solid var(--aq-line-strong);
+  background: var(--aq-secondary-bg);
+  color: var(--aq-heading);
+  text-decoration: none;
+}
+
+.aq .pf-v5-c-button.pf-m-secondary::after,
+.aq .pf-v5-c-button.pf-m-tertiary::after {
+  border: 0;
+}
+
+.aq .pf-v5-c-button.pf-m-secondary:hover,
+.aq .pf-v5-c-button.pf-m-tertiary:hover {
+  background: var(--aq-secondary-hover);
+  color: var(--aq-heading);
+}
+
+.aq .pf-v5-c-button.pf-m-link,
+.aq .pf-v5-c-button.pf-m-link.pf-m-inline {
+  padding-left: 0;
+  padding-right: 0;
+  color: var(--aq-link);
+  font-weight: 500;
+}
+
+.aq .pf-v5-c-button.pf-m-link:hover {
+  color: var(--aq-link-hover);
+}
+
+.aq .pf-v5-c-button:focus-visible,
+.aq a:focus-visible {
+  outline: 2px solid var(--aq-focus);
+  outline-offset: 2px;
+}
+
+.aq a {
+  color: var(--aq-link);
+  text-decoration: none;
+}
+
+.aq a:hover {
+  color: var(--aq-link-hover);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.aq .pf-v5-c-button.pf-m-primary:hover,
+.aq .pf-v5-c-button.pf-m-secondary:hover {
+  text-decoration: none;
+}
+
+.aq .pf-v5-u-mt-md-on-md {
+  margin-top: 12px !important;
+}
+
+/* ---- Messages --------------------------------------------------------------- */
+
+.aq .pf-v5-c-alert.aq-alert,
+.aq .pf-v5-c-alert {
+  --pf-v5-c-alert--BoxShadow: none;
+  --pf-v5-c-alert--BorderTopWidth: 0;
+  margin-bottom: 20px !important;
+  padding: 12px 14px;
+  border: 1px solid var(--aq-info-line);
+  border-radius: 8px;
+  background: var(--aq-info-bg);
+  box-shadow: none;
+  font-size: 14px;
+}
+
+.aq .pf-v5-c-alert .pf-v5-c-alert__title {
+  font-weight: 500;
+  color: var(--aq-heading);
+  white-space: normal;
+  -webkit-line-clamp: unset;
+  display: block;
+}
+
+.aq .pf-v5-c-alert .pf-v5-c-alert__icon {
+  color: var(--aq-link);
+}
+
+.aq .pf-v5-c-alert.pf-m-danger {
+  border-color: var(--aq-crit-line);
+  background: var(--aq-crit-bg);
+}
+
+.aq .pf-v5-c-alert.pf-m-danger .pf-v5-c-alert__icon,
+.aq .pf-v5-c-alert.pf-m-danger .pf-v5-c-alert__title {
+  color: var(--aq-crit);
+}
+
+.aq .pf-v5-c-alert.pf-m-success {
+  border-color: var(--aq-ok-line);
+  background: var(--aq-ok-bg);
+}
+
+.aq .pf-v5-c-alert.pf-m-success .pf-v5-c-alert__icon,
+.aq .pf-v5-c-alert.pf-m-success .pf-v5-c-alert__title {
+  color: var(--aq-ok);
+}
+
+/* Keycloak raises every setup step ("choose a password", "set up your
+   authenticator") as a warning. They are ordinary steps, so they read as notes:
+   only the icon keeps the warning colour. */
+.aq .pf-v5-c-alert.pf-m-warning {
+  border-color: var(--aq-line-strong);
+  background: var(--aq-tile);
+}
+
+.aq .pf-v5-c-alert.pf-m-warning .pf-v5-c-alert__icon {
+  color: var(--aq-warn);
+}
+
+/* ---- Info band, links under the form ---------------------------------------- */
+
+.aq .pf-v5-c-login__main-footer-band {
+  margin: 20px 0 0;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--aq-line);
+  background: transparent;
+  font-size: 13px;
+  color: var(--aq-muted);
+  text-align: left;
+}
+
+.aq #kc-info-wrapper {
+  font-size: 13px;
+  color: var(--aq-muted);
+}
+
+/* "Forgot your password?" and "Keep me signed in" share one line. */
+.aq #kc-form-options,
+.aq .kc-form-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+
+/* ---- Information page (first page of an invitation link) ------------------- */
+
+.aq-info-text {
+  margin: 0 0 20px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--aq-text);
+}
+
+.aq-steps {
+  margin: 0 0 24px;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--aq-line);
+  border-radius: 8px;
+}
+
+.aq-steps li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  font-size: 14px;
+  color: var(--aq-heading);
+}
+
+.aq-steps li + li {
+  border-top: 1px solid var(--aq-line);
+}
+
+.aq-step-number {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--aq-info-bg);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--aq-link);
+}
+
+.aq-info .pf-v5-c-button.pf-m-primary {
+  width: 100%;
+}
+
+/* ---- Second factor: authenticator setup -------------------------------------- */
+
+.aq .pf-v5-c-list,
+.aq ol#kc-totp-settings {
+  margin: 0 0 20px;
+  padding-left: 20px;
+  color: var(--aq-text);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.aq ol#kc-totp-settings > li {
+  margin-bottom: 16px;
+}
+
+.aq ol#kc-totp-settings ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--aq-muted);
+}
+
+.aq #kc-totp-secret-qr-code,
+.aq img#kc-totp-secret-qr-code {
+  display: block;
+  width: 168px;
+  height: 168px;
+  margin: 12px 0;
+  padding: 8px;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.aq #kc-totp-secret-key {
+  display: inline-block;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--aq-line);
+  border-radius: 6px;
+  background: var(--aq-tile);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: var(--aq-heading);
+  word-break: break-all;
+}
+
+.aq .pf-v5-c-tile {
+  border: 1px solid var(--aq-line);
+  border-radius: 8px;
+  background: var(--aq-tile);
+  color: var(--aq-text);
+}
+
+.aq .pf-v5-c-tile.pf-m-selected,
+.aq input:checked + .pf-v5-c-tile {
+  border-color: var(--aq-focus);
+  box-shadow: 0 0 0 1px var(--aq-focus);
+}
+
+.aq .pf-v5-c-tile::before {
+  display: none;
+}
+
+/* "Use another way to sign in" list. */
+.aq .pf-v5-c-data-list {
+  border: 0;
+  background: transparent;
+}
+
+.aq .pf-v5-c-data-list__item {
+  margin-bottom: 8px;
+  border: 1px solid var(--aq-line);
+  border-radius: 8px;
+  background: var(--aq-tile);
+}
+
+.aq .pf-v5-c-data-list__item:hover {
+  border-color: var(--aq-line-strong);
+}
+
+.aq .select-auth-box-headline {
+  color: var(--aq-heading);
+  font-weight: 600;
+}
+
+/* Clipboard copy (recovery codes, manual key). */
+.aq .pf-v5-c-clipboard-copy__group {
+  border-radius: 6px;
+}
+
+/* Language picker (unused unless the realm turns translations on). */
+.aq .pf-v5-c-login__main-header-utilities {
+  margin-top: 16px;
+}
+
+/* ---- Narrow screens --------------------------------------------------------- */
+
+@media (max-width: 1279px) {
+  .aq-display {
+    font-size: 64px;
+  }
+}
+
+@media (max-width: 1023px) {
+  .aq-bank .aq-shell,
+  .aq-console .aq-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .aq-bank .aq-brand,
+  .aq-console .aq-brand {
+    display: none;
+  }
+
+  .aq-bank .aq-compact-brand,
+  .aq-console .aq-compact-brand {
+    display: block;
+  }
+
+  .aq-portal .aq-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .aq-brand-portal {
+    gap: 28px;
+    padding: 40px 24px;
+  }
+
+  .aq-portal-lead {
+    margin-top: 0;
+  }
+
+  .aq-portal-headline {
+    font-size: 28px;
+  }
+}
+
+@media (max-width: 480px) {
+  .aq-side {
+    padding: 24px 16px;
+  }
+
+  .aq-portal .aq-panel.pf-v5-c-login__main {
+    padding: 28px 24px;
+  }
+}

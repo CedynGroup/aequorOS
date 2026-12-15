@@ -1,0 +1,4 @@
+# Only the theme goes into the image.
+*
+!theme/
+!theme/**

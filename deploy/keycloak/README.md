@@ -2,7 +2,8 @@
 
 One Keycloak realm, `aequoros`, signs people in to the staff console, the bank app and the
 Reporting Gateway portal. It runs on AequorOS' own server, `https://id.aequoros.com`
-(`docker-compose.keycloak.yml`, the Coolify service `aequoros-identity`). `aequoros_realm.py` creates the realm or brings it into line. It is
+(`docker-compose.keycloak.yml`, a Coolify Docker Compose application built from this
+directory). `aequoros_realm.py` creates the realm or brings it into line. It is
 idempotent and uses only the Python standard library. It was tested end to end against
 Keycloak 26.8.2.
 
@@ -28,6 +29,51 @@ Keycloak 26.8.2.
 Gateway roles come from these groups: `srg-supervisors`, `srg-senior-supervisors`,
 `srg-returns-policy`, `srg-access-approvers` and `srg-internal-audit`. The console and the
 bank app take authority from their own databases, never from the token.
+
+## The AequorOS sign-in screens and emails
+
+`theme/aequoros` replaces Keycloak's own screens and emails. The `Dockerfile` builds
+Keycloak 26.8.2 with the theme inside, and the compose file builds that image, so a
+theme change ships with a redeploy of the application.
+
+- **One theme, three looks.** The page frame (`login/template.ftl`) draws the sign-in
+  page of the application that sent the person: the dark editorial page for the bank
+  app (`aequoros-bank*`, and any page with no application) and the staff console
+  (`aequoros-console`), and the navy panel with a white card for the portal
+  (`srg-portal`). Every other page template comes from Keycloak's `keycloak.v2`
+  theme, so new Keycloak screens still render.
+- **Wording** lives in `login/messages/messages_en.properties` and
+  `email/messages/messages_en.properties`. Keys named `aq*` belong to the AequorOS
+  templates; the rest reword Keycloak's own.
+- **Emails** (`email/`) use the look of the platform's notification emails
+  (`backend/app/notifications/templates/base.html`): invitation, password reset and
+  email confirmation, each with a plain-text version.
+- **Fonts** are Inter and Fraunces, the same files as the bank app, with their licences.
+
+To work on it locally, link the theme into a Keycloak started with `start-dev`
+(theme caching is off there, so a reload shows each edit) and switch the realm to it:
+
+```bash
+ln -s "$PWD/deploy/keycloak/theme/aequoros" <keycloak>/themes/aequoros
+KEYCLOAK_ADMIN_USER=<admin> python3 deploy/keycloak/aequoros_realm.py \
+  --server http://localhost:8180 --hosts local --theme
+```
+
+`--theme` sets the realm's login and email themes. Run it against a server only after
+that server runs the image with the theme; before that, Keycloak keeps its own screens.
+
+### Deploying on Coolify
+
+The application is a Coolify **Docker Compose** application from this repository:
+base directory `/deploy/keycloak`, compose file `/docker-compose.keycloak.yml`, the
+keycloak service on `https://id.aequoros.com:8080`, no environment rows.
+
+The database and secrets volumes are external
+(`etge5vhozu1xy14ls46mmqj5_keycloak-db`, `etge5vhozu1xy14ls46mmqj5_keycloak-secrets`,
+named after the Coolify service that first created them). Users, credentials and the
+admin password therefore survive replacing the Coolify resource. Never tick "delete
+volumes" when deleting an identity resource, and only one resource may run against
+these volumes at a time: stop the old one before the new one starts.
 
 ## Apply it
 

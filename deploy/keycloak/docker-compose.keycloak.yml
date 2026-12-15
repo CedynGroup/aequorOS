@@ -1,9 +1,22 @@
 # =============================================================================
 # AequorOS identity: Keycloak at https://id.aequoros.com, realm "aequoros".
 #
-# Coolify: a Docker Compose resource; give the keycloak service the domain
-# https://id.aequoros.com:8080 (Coolify's proxy terminates TLS and forwards
-# X-Forwarded-* headers). Nothing else is set in Coolify: no environment rows.
+# Coolify: a Docker Compose application built from this repository, base
+# directory /deploy/keycloak, compose file /docker-compose.keycloak.yml. Give the
+# keycloak service the domain https://id.aequoros.com:8080 (Coolify's proxy
+# terminates TLS and forwards X-Forwarded-* headers). Nothing else is set in
+# Coolify: no environment rows.
+#
+# The keycloak image is built from ./Dockerfile: Keycloak 26.8.2 with the AequorOS
+# sign-in screens and emails (./theme/aequoros) built in. Coolify runs compose from
+# the base directory, so the build context "." is this directory there and here.
+#
+# THE DATA OUTLIVES THE COOLIFY RESOURCE. Both volumes are external, named after the
+# Coolify service that first created them (etge5vhozu1xy14ls46mmqj5, 2026-12-15), so
+# replacing or recreating the resource keeps every user, credential and secret.
+# Never delete them with a resource; on a new host create them first:
+#   docker volume create etge5vhozu1xy14ls46mmqj5_keycloak-db
+#   docker volume create etge5vhozu1xy14ls46mmqj5_keycloak-secrets
 #
 # SECRETS ARE MADE ON THE HOST, NOT TYPED ANYWHERE. On first start the `secrets`
 # service writes a random database password and a random bootstrap-admin password
@@ -58,8 +71,11 @@ services:
       retries: 10
 
   keycloak:
-    # Pinned: the realm script and the AequorOS apps were tested against 26.8.2.
-    image: quay.io/keycloak/keycloak:26.8.2
+    # Pinned in ./Dockerfile: the realm script and the AequorOS apps were tested
+    # against Keycloak 26.8.2.
+    build:
+      context: .
+      dockerfile: Dockerfile
     restart: unless-stopped
     depends_on:
       postgres:
@@ -80,7 +96,7 @@ services:
         set -eu
         export KC_DB_PASSWORD="$$(cat /secrets/db_password)"
         export KC_BOOTSTRAP_ADMIN_PASSWORD="$$(cat /secrets/admin_password)"
-        exec /opt/keycloak/bin/kc.sh start
+        exec /opt/keycloak/bin/kc.sh start --optimized
     volumes:
       - keycloak-secrets:/secrets:ro
     expose:
@@ -100,4 +116,8 @@ services:
 
 volumes:
   keycloak-db:
+    external: true
+    name: etge5vhozu1xy14ls46mmqj5_keycloak-db
   keycloak-secrets:
+    external: true
+    name: etge5vhozu1xy14ls46mmqj5_keycloak-secrets
