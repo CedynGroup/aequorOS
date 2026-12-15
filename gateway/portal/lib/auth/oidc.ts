@@ -66,7 +66,7 @@ export function buildAuthorizeUrl(input: {
 }
 
 /** RFC 8176 ``amr`` values that prove a second factor (the gateway's own set). */
-const SECOND_FACTOR_METHODS = new Set(["mfa", "otp", "hwk", "swk"]);
+const SECOND_FACTOR_METHODS = new Set(["otp", "hwk", "swk"]);
 
 /**
  * Whether the ID token says the sign-in used a second factor. The gateway refuses a
@@ -74,7 +74,11 @@ const SECOND_FACTOR_METHODS = new Set(["mfa", "otp", "hwk", "swk"]);
  */
 export function hasSecondFactor(claims: Record<string, unknown> | null): boolean {
   const amr = claims?.amr;
-  return Array.isArray(amr) && amr.some((m) => typeof m === "string" && SECOND_FACTOR_METHODS.has(m));
+  if (!Array.isArray(amr)) return false;
+  // An explicit "mfa", or a password together with a possession factor; a single
+  // method such as "otp" or "hwk" alone is one factor, not two.
+  const methods = amr.filter((m): m is string => typeof m === "string");
+  return methods.includes("mfa") || (methods.includes("pwd") && methods.some((m) => SECOND_FACTOR_METHODS.has(m)));
 }
 
 /**

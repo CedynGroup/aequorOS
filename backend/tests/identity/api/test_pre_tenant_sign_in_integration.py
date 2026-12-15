@@ -251,3 +251,21 @@ def test_several_organizations_route_by_email_domain_and_by_organization(roles: 
             assert first is not None
             first.allowed_email_domains = []
             db.commit()
+
+
+def test_routing_checks_hold_one_lock_across_organizations_until_commit(
+    roles: Roles,
+) -> None:
+    """Two organizations saving at once cannot both pass the overlap check.
+
+    The first save's lock is held until its transaction ends; a second session cannot
+    take it meanwhile, so it re-checks only after the first save's routing keys are
+    committed and visible.
+    """
+    lock_key = sso_config._ROUTING_LOCK_KEY  # pyright: ignore[reportPrivateUsage]
+    with Session(roles.api) as first, Session(roles.api) as second:
+        sso_config._serialize_routing_changes(first)  # pyright: ignore[reportPrivateUsage]
+        assert not second.scalar(select(func.pg_try_advisory_xact_lock(lock_key)))
+        first.rollback()
+        assert second.scalar(select(func.pg_try_advisory_xact_lock(lock_key)))
+        second.rollback()

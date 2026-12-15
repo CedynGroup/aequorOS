@@ -77,15 +77,20 @@ export function endSessionUrl(
 }
 
 /** RFC 8176 ``amr`` values that prove a second factor (same set as the operator API). */
-const SECOND_FACTOR_METHODS = new Set(["mfa", "otp", "hwk", "swk"]);
+const SECOND_FACTOR_METHODS = new Set(["otp", "hwk", "swk"]);
 
 export function hasSecondFactor(
   claims: Readonly<Record<string, unknown>>,
 ): boolean {
   const amr = claims.amr;
+  if (!Array.isArray(amr)) return false;
+  // An explicit "mfa", or a password together with a possession factor; a single
+  // method such as "otp" or "hwk" alone is one factor, not two.
+  const methods = amr.filter((m): m is string => typeof m === "string");
   return (
-    Array.isArray(amr) &&
-    amr.some((m) => typeof m === "string" && SECOND_FACTOR_METHODS.has(m))
+    methods.includes("mfa") ||
+    (methods.includes("pwd") &&
+      methods.some((m) => SECOND_FACTOR_METHODS.has(m)))
   );
 }
 

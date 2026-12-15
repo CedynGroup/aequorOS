@@ -100,6 +100,9 @@ test("only an amr naming a second factor counts as one", () => {
   assert.equal(hasSecondFactor({ amr: ["pwd", "otp"] }), true);
   assert.equal(hasSecondFactor({ amr: ["pwd", "mfa"] }), true);
   assert.equal(hasSecondFactor({ amr: ["pwd"] }), false);
+  assert.equal(hasSecondFactor({ amr: ["otp"] }), false);
+  assert.equal(hasSecondFactor({ amr: ["hwk"] }), false);
+  assert.equal(hasSecondFactor({ amr: ["swk"] }), false);
   assert.equal(hasSecondFactor({ amr: "otp" }), false);
   assert.equal(hasSecondFactor({}), false);
   assert.equal(hasSecondFactor(null), false);

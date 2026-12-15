@@ -23,8 +23,11 @@ def _settings(**overrides: object) -> OperatorSettings:
     [
         (["pwd", "otp"], True),
         (["mfa"], True),
-        (["hwk"], True),
+        (["hwk", "pwd"], True),
         (["swk", "pwd"], True),
+        (["otp"], False),  # one factor alone is not two
+        (["hwk"], False),
+        (["swk"], False),
         (["pwd"], False),
         ([], False),
         ("otp", False),  # a string is not the RFC 8176 array
@@ -47,4 +50,4 @@ def test_a_keycloak_sign_in_with_a_code_passes() -> None:
 
 
 def test_the_methods_are_the_rfc_8176_second_factors() -> None:
-    assert frozenset({"mfa", "otp", "hwk", "swk"}) == workforce.SECOND_FACTOR_METHODS
+    assert frozenset({"otp", "hwk", "swk"}) == workforce.SECOND_FACTOR_METHODS

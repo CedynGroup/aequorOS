@@ -50,7 +50,7 @@ export async function GET(req: NextRequest) {
   const claims = decodeJwtPayload(idToken);
   const check = checkIdTokenClaims(claims, { issuer: config.oidc.issuer, clientId: config.oidc.clientId, nonce: txn.nonce });
   if (!check.ok) return failure(req, check.reason);
-  if (!hasSecondFactor(claims)) {
+  if (config.requireSecondFactor && !hasSecondFactor(claims)) {
     // The provider passed the person through on a session that never recorded a code:
     // right after they set up their authenticator, or once that record aged out. Ask
     // once for a fresh sign-in, which collects the password and the code.

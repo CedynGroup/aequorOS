@@ -49,10 +49,10 @@ ROLE_LABELS: dict[Role, str] = {
     "auditor": "Auditor",
 }
 CLOCK_SKEW = timedelta(seconds=60)
-# RFC 8176 authentication-method references that show a second factor: "mfa" from the
-# gateway's own provider, "otp" from Keycloak's authenticator step, and hardware or
-# software keys from providers that report the key itself.
-SECOND_FACTOR_METHODS: frozenset[str] = frozenset({"mfa", "otp", "hwk", "swk"})
+# RFC 8176 possession factors that count beside a password ("pwd"): "otp" from
+# Keycloak's authenticator step, and hardware or software keys from providers that
+# report the key itself. The gateway's own provider reports "mfa" outright.
+SECOND_FACTOR_METHODS: frozenset[str] = frozenset({"otp", "hwk", "swk"})
 
 
 def short_name(name: str, given: str | None, family: str | None) -> str:
@@ -230,7 +230,11 @@ def _str_list(claims: Mapping[str, JsonValue], name: str) -> tuple[str, ...]:
 
 
 def has_second_factor(amr: tuple[str, ...]) -> bool:
-    return not SECOND_FACTOR_METHODS.isdisjoint(amr)
+    """An explicit ``mfa``, or a password together with a possession factor.
+
+    A single method such as ``otp`` or ``hwk`` alone is one factor, not two.
+    """
+    return "mfa" in amr or ("pwd" in amr and not SECOND_FACTOR_METHODS.isdisjoint(amr))
 
 
 def _group_name(raw: str) -> str:

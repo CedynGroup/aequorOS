@@ -108,7 +108,10 @@ test("session cap uses original issue time and never extends token expiry", () =
 test("a second factor is any RFC 8176 method beyond the password", () => {
   assert.equal(hasSecondFactor({ amr: ["pwd", "otp"] }), true);
   assert.equal(hasSecondFactor({ amr: ["pwd", "mfa"] }), true);
-  assert.equal(hasSecondFactor({ amr: ["hwk"] }), true);
+  assert.equal(hasSecondFactor({ amr: ["pwd", "hwk"] }), true);
+  assert.equal(hasSecondFactor({ amr: ["mfa"] }), true);
+  assert.equal(hasSecondFactor({ amr: ["hwk"] }), false);
+  assert.equal(hasSecondFactor({ amr: ["otp"] }), false);
   assert.equal(hasSecondFactor({ amr: ["pwd"] }), false);
   assert.equal(hasSecondFactor({ amr: "otp" }), false);
   assert.equal(hasSecondFactor({}), false);

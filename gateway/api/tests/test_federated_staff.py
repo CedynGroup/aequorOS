@@ -76,7 +76,9 @@ def test_a_keycloak_token_with_password_and_authenticator_signs_in(
     assert "supervisor" in response.text
 
 
-@pytest.mark.parametrize("amr", [None, [], ["pwd"], ["pwd", "kba"], "otp"])
+@pytest.mark.parametrize(
+    "amr", [None, [], ["pwd"], ["pwd", "kba"], "otp", ["otp"], ["hwk"], ["swk"]]
+)
 def test_a_keycloak_token_without_a_second_factor_is_refused(
     federated: Harness, signing_key: rsa.RSAPrivateKey, amr: Any
 ) -> None:
@@ -114,8 +116,12 @@ def test_tokens_for_another_client_or_issuer_or_key_are_refused(
 
 
 def test_second_factor_methods_follow_rfc_8176() -> None:
-    assert {"mfa", "otp", "hwk", "swk"} == SECOND_FACTOR_METHODS
+    assert {"otp", "hwk", "swk"} == SECOND_FACTOR_METHODS
     assert has_second_factor(("pwd", "otp"))
-    assert has_second_factor(("hwk",))
+    assert has_second_factor(("pwd", "hwk"))
+    assert has_second_factor(("pwd", "mfa"))
+    assert has_second_factor(("mfa",))
+    assert not has_second_factor(("hwk",))
+    assert not has_second_factor(("otp",))
     assert not has_second_factor(("pwd",))
     assert not has_second_factor(())

@@ -230,17 +230,22 @@ def numeric_date(value: JsonValue | None) -> int | None:
     return value
 
 
-#: RFC 8176 ``amr`` values that are a second factor beside a password: a one-time code,
-#: a hardware or software key, or the provider's own "multiple factors" summary.
-SECOND_FACTOR_METHODS = frozenset({"mfa", "otp", "hwk", "swk"})
+#: RFC 8176 ``amr`` possession factors that count as a second factor beside a password:
+#: a one-time code or a hardware or software key.
+SECOND_FACTOR_METHODS = frozenset({"otp", "hwk", "swk"})
 
 
 def has_second_factor(claims: dict[str, JsonValue]) -> bool:
-    """Did the identity provider record a second factor for this sign-in?"""
-    methods = claims.get("amr")
-    return isinstance(methods, list) and any(
-        isinstance(method, str) and method in SECOND_FACTOR_METHODS for method in methods
-    )
+    """Did the identity provider record two factors for this sign-in?
+
+    An explicit ``mfa``, or ``pwd`` together with a possession factor. A single method
+    such as ``otp`` or ``hwk`` alone is one factor, not two.
+    """
+    raw = claims.get("amr")
+    if not isinstance(raw, list):
+        return False
+    methods = {method for method in raw if isinstance(method, str)}
+    return "mfa" in methods or ("pwd" in methods and not SECOND_FACTOR_METHODS.isdisjoint(methods))
 
 
 def verify_claims(claims: dict[str, JsonValue], settings: OperatorSettings) -> None:

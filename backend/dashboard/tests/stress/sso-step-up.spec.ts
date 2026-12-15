@@ -10,7 +10,10 @@ const calls = vi.hoisted(() => ({
 }));
 
 vi.mock("@/auth", () => ({
-  auth: vi.fn(async () => ({ accessToken: "synthetic-access-token" })),
+  auth: vi.fn(async () => ({
+    accessToken: "synthetic-access-token",
+    user: { organizationId: "OR-Q4RGR5EW" },
+  })),
 }));
 vi.mock("@/lib/backendRequest", () => ({
   backendRequest: calls.backendRequest,
@@ -50,6 +53,7 @@ vi.mock("@/lib/attestation/stepUp", () => ({
   writeStateCookie: calls.writeStateCookie,
 }));
 
+import { fetchClientConfig } from "@/lib/attestation/stepUp";
 import { GET as startStepUp } from "../../app/api/attestation/step-up/start/route";
 import { GET as finishStepUp } from "../../app/api/attestation/step-up/callback/route";
 
@@ -72,6 +76,8 @@ describe("shared package and stress SSO step-up", () => {
     );
 
     expect(response.status).toBe(307);
+    // The signer's own organization's client, never a guess among several.
+    expect(fetchClientConfig).toHaveBeenLastCalledWith("OR-Q4RGR5EW");
     expect(calls.writeStateCookie).toHaveBeenCalledWith(
       expect.objectContaining({
         bankId: "BK-SAMPLE",
@@ -101,39 +107,39 @@ describe("shared package and stress SSO step-up", () => {
         id_token: "synthetic-id-token",
       },
     },
-  ])("keeps the fresh id_token server-side for $name", async ({
-    context,
-    path,
-    expectedBody,
-  }) => {
-    calls.readStateCookie.mockResolvedValue({
-      ...context,
-      state: "synthetic-state",
-      nonce: "synthetic-state",
-      codeVerifier: "synthetic-verifier",
-      returnTo: "/stress?run=run-1",
-    });
-    calls.backendRequest.mockResolvedValue(
-      Response.json({
-        authorization_token: "synthetic-authorization",
-        expires_at: "2099-01-01T00:00:00Z",
-      }),
-    );
+  ])(
+    "keeps the fresh id_token server-side for $name",
+    async ({ context, path, expectedBody }) => {
+      calls.readStateCookie.mockResolvedValue({
+        ...context,
+        state: "synthetic-state",
+        nonce: "synthetic-state",
+        codeVerifier: "synthetic-verifier",
+        returnTo: "/stress?run=run-1",
+      });
+      calls.backendRequest.mockResolvedValue(
+        Response.json({
+          authorization_token: "synthetic-authorization",
+          expires_at: "2099-01-01T00:00:00Z",
+        }),
+      );
 
-    const response = await finishStepUp(
-      new NextRequest(
-        "http://dashboard.test/api/attestation/step-up/callback?code=synthetic-code&state=synthetic-state",
-      ),
-    );
+      const response = await finishStepUp(
+        new NextRequest(
+          "http://dashboard.test/api/attestation/step-up/callback?code=synthetic-code&state=synthetic-state",
+        ),
+      );
 
-    expect(response.status).toBe(302);
-    expect(calls.backendRequest).toHaveBeenCalledWith(
-      `http://risk-service.test/api/v1${path}`,
-      expect.objectContaining({ body: JSON.stringify(expectedBody) }),
-    );
-    expect(calls.writeAuthorizationCookie).toHaveBeenCalledWith(
-      "synthetic-authorization",
-      expect.any(Number),
-    );
-  });
+      expect(response.status).toBe(302);
+      expect(fetchClientConfig).toHaveBeenLastCalledWith("OR-Q4RGR5EW");
+      expect(calls.backendRequest).toHaveBeenCalledWith(
+        `http://risk-service.test/api/v1${path}`,
+        expect.objectContaining({ body: JSON.stringify(expectedBody) }),
+      );
+      expect(calls.writeAuthorizationCookie).toHaveBeenCalledWith(
+        "synthetic-authorization",
+        expect.any(Number),
+      );
+    },
+  );
 });

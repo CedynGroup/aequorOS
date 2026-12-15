@@ -16,6 +16,12 @@ export type PortalConfig = {
     clientSecret: string | null;
     scope: string;
   };
+  /**
+   * Whether an ID token must show a second factor in `amr`. Mirrors the
+   * gateway API's `requires_mfa`: only local and test may waive it, through the
+   * same `GATEWAY_IDP_MFA_REQUIRED=false` the API reads from the shared env file.
+   */
+  requireSecondFactor: boolean;
   /** Explicit public origin for redirect URIs when behind a proxy. */
   baseUrl: string | null;
   sessionSecret: string | null;
@@ -70,9 +76,11 @@ export function readConfig(env: Env): PortalConfig {
   if (!mock && (!issuer || !clientId || !apiUrl)) {
     throw new Error("GATEWAY_API_URL, GATEWAY_OIDC_ISSUER and GATEWAY_OIDC_CLIENT_ID must be set outside local and test.");
   }
+  const mfaWaived = ["0", "false", "no", "off"].includes(trimmed(env, "GATEWAY_IDP_MFA_REQUIRED")?.toLowerCase() ?? "");
   return {
     env: gw,
     mock,
+    requireSecondFactor: !(devDefaults && mfaWaived),
     apiUrl: requireHttps("GATEWAY_API_URL", apiUrl ?? "http://localhost:8200", gw),
     oidc: {
       issuer: requireHttps("GATEWAY_OIDC_ISSUER", issuer ?? "http://localhost:8200/idp", gw),

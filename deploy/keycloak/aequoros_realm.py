@@ -172,7 +172,10 @@ class ClientSpec:
                     "protocolMapper": "oidc-group-membership-mapper",
                     "config": {
                         "claim.name": "groups",
-                        "full.path": "false",
+                        # Full paths: a nested /other/srg-supervisors must not read as the
+                        # top-level srg-supervisors group (the gateway shortens only
+                        # top-level paths).
+                        "full.path": "true",
                         "id.token.claim": "true",
                         "access.token.claim": "true",
                         "userinfo.token.claim": "true",
@@ -719,6 +722,9 @@ def write_secrets(path: Path, secrets: dict[str, str], server: str) -> None:
             lines.append(f"BANK_SSO_CLIENT_SECRET_{organization.replace('-', '_')}={secret}")
     path.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, stat.S_IRUSR | stat.S_IWUSR)
+    # The open mode applies only when the file is created: tighten an existing file
+    # before any secret is written to it.
+    os.fchmod(fd, stat.S_IRUSR | stat.S_IWUSR)
     with os.fdopen(fd, "w") as handle:
         handle.write("\n".join(lines) + "\n")
     print(f"wrote client secrets to {path} (mode 600)")

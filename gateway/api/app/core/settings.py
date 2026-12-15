@@ -124,7 +124,8 @@ class Settings(BaseSettings):
         """Every staff ID token must show a second factor in ``amr``.
 
         The gateway's own provider demands an authenticator code at every sign-in; a
-        federated provider (Keycloak) must report one (``otp``, ``mfa``, ``hwk``, ``swk``).
+        federated provider (Keycloak) must report ``mfa``, or ``pwd`` with ``otp``, ``hwk`` or
+        ``swk``.
 
         Outside ``local`` and ``test`` this holds whatever the configuration says.
         """

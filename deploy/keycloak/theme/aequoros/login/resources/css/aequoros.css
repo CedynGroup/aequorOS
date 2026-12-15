@@ -50,8 +50,9 @@
   --aq-input-text: #ffffff;
   --aq-input-radius: 6px;
   --aq-input-height: 42px;
-  --aq-primary: #3b82f6;
-  --aq-primary-hover: #60a5fa;
+  /* White labels need 4.5:1: #2563eb is 5.2:1, its hover #1d4ed8 is 6.7:1. */
+  --aq-primary: #2563eb;
+  --aq-primary-hover: #1d4ed8;
   --aq-primary-text: #ffffff;
   --aq-btn-radius: 6px;
   --aq-btn-height: 44px;

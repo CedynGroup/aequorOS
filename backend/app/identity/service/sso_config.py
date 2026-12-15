@@ -19,11 +19,12 @@ issuer and client id, and an email domain may route to one organization only.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.core.config import get_settings
 from app.core.security import is_loopback_issuer_allowed
@@ -121,6 +122,7 @@ def upsert_connection(  # noqa: PLR0913 - a connection is configured in one call
             ),
         )
     if enabled:
+        _serialize_routing_changes(db)
         _refuse_shared_routing(
             db,
             organization_id=organization_id,
@@ -156,6 +158,26 @@ def upsert_connection(  # noqa: PLR0913 - a connection is configured in one call
     db.commit()
     db.refresh(connection)
     return connection
+
+
+#: One lock for every organization's SSO routing keys (issuer and client id, email
+#: domains): the overlap check reads other organizations' rows, so two saves must not
+#: both pass it before either commits.
+_ROUTING_LOCK_KEY = int.from_bytes(
+    hashlib.sha256(b"sso-connection-routing").digest()[:8], byteorder="big", signed=True
+)
+
+
+def _serialize_routing_changes(db: Session) -> None:
+    """Hold the routing lock until this transaction commits or rolls back.
+
+    The email domains are a JSON list, so no unique index can cover them; serializing
+    the check-and-write across organizations closes the race instead. A save waiting on
+    the lock re-reads after the first one commits and sees its routing keys.
+    """
+    if db.get_bind().dialect.name != "postgresql":
+        return
+    _ = db.execute(select(func.pg_advisory_xact_lock(_ROUTING_LOCK_KEY)))
 
 
 def _refuse_shared_routing(

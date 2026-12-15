@@ -50,7 +50,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   }
 
   try {
-    const config = await fetchClientConfig();
+    const config = await fetchClientConfig(session.user?.organizationId);
     if (
       !config.enabled ||
       !config.issuer ||

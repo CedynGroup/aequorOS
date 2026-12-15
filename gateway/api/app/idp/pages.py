@@ -67,10 +67,10 @@ padding:0 14px;font:inherit;font-size:15px;color:#F1F5F9;background:#1E2738}
 input:not([type=hidden])::placeholder{color:#64748B}
 input.code{font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace;font-size:20px;letter-spacing:.12em}
 input:focus{outline:2px solid #4F86F7;outline-offset:1px;border-color:#4F86F7}
-button,.button{min-height:48px;border:0;border-radius:8px;background:#4F86F7;color:#fff;font:inherit;
+button,.button{min-height:48px;border:0;border-radius:8px;background:#2563EB;color:#fff;font:inherit;
 font-size:15px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;
 gap:8px;text-decoration:none}
-button:hover,button:focus,.button:hover,.button:focus{background:#3B73E6}
+button:hover,button:focus,.button:hover,.button:focus{background:#1D4ED8}
 button.go::after{content:"\\2192";font-weight:400}
 button.second{background:transparent;color:#E6EBF2;border:1px solid #2E3A50}
 button.second:hover,button.second:focus{background:#1E2738}
