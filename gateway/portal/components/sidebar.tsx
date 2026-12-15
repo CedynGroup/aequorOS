@@ -1,4 +1,5 @@
 import type { Me } from "@/lib/api/types";
+import { MARK_PATH } from "./mark-path";
 import { initials } from "@/lib/format";
 import { roleTitle } from "@/lib/roles";
 import { signOut } from "@/lib/server/auth-actions";
@@ -19,14 +20,10 @@ export const ICONS = {
 /** The regulator mark is a placeholder until BoG supplies its own. */
 export function Mark({ size = 40 }: { size?: number }) {
   return (
-    <div
-      role="img"
-      aria-label="AequorOS"
-      className="flex flex-none items-center justify-center bg-action font-bold text-white"
-      style={{ width: size, height: size, borderRadius: size >= 48 ? 10 : 8, fontSize: size >= 48 ? 22 : 18 }}
-    >
-      A
-    </div>
+    <svg role="img" aria-label="AequorOS" width={size} height={size} viewBox="0 0 64 64" className="flex-none">
+      <rect width="64" height="64" rx="12" fill="#0F1845" />
+      <path d={MARK_PATH} fill="#4FC3F7" />
+    </svg>
   );
 }
 
