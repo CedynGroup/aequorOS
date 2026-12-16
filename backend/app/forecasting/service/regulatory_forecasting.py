@@ -121,6 +121,7 @@ from app.live.public import (
     RegulatoryValidation,
     current_snapshot,
     findings_from_validations,
+    get_period_or_404,
     load_current_facts,
     worst_status,
 )
@@ -304,7 +305,7 @@ def create_forecast_run(
     # ratios, which are not the regime an SDI is supervised under. No run row is
     # created, so no Basel number for an SDI ever exists to be read back.
     sdi_regime.require_bank_forecast_regime(db, bank)
-    period = _get_period_or_404(db, ctx, bank, payload.reporting_period_id)
+    period = get_period_or_404(db, ctx, bank, payload.reporting_period_id)
     facts = _load_facts(db, ctx, bank, period)
     active = _load_active_params(db, ctx, bank, period.period_end)
     effective = _load_presets(db, ctx, bank, period.period_end)
@@ -518,7 +519,7 @@ def run_strategic_optimizer(
     bank = get_bank_or_404(db, ctx, bank_id)
     _require_run_authority(db, ctx, bank, surface="optimizer_run")
     sdi_regime.require_bank_forecast_regime(db, bank)
-    period = _get_period_or_404(db, ctx, bank, payload.reporting_period_id)
+    period = get_period_or_404(db, ctx, bank, payload.reporting_period_id)
     facts = _load_facts(db, ctx, bank, period)
     active = _load_active_params(db, ctx, bank, period.period_end)
     effective = _load_presets(db, ctx, bank, period.period_end)
@@ -567,7 +568,7 @@ def run_whatif_analysis(
     bank = get_bank_or_404(db, ctx, bank_id)
     _require_run_authority(db, ctx, bank, surface="whatif_run")
     sdi_regime.require_bank_forecast_regime(db, bank)
-    period = _get_period_or_404(db, ctx, bank, payload.reporting_period_id)
+    period = get_period_or_404(db, ctx, bank, payload.reporting_period_id)
     facts = _load_facts(db, ctx, bank, period)
     active = _load_active_params(db, ctx, bank, period.period_end)
     effective = _load_presets(db, ctx, bank, period.period_end)
@@ -1717,23 +1718,6 @@ def _latest_period_end(db: Session, ctx: TenantContext, bank: Bank) -> date | No
             BankReportingPeriod.bank_id == bank.id,
         )
     )
-
-
-def _get_period_or_404(
-    db: Session, ctx: TenantContext, bank: Bank, period_id: UUID
-) -> BankReportingPeriod:
-    period = db.scalar(
-        select(BankReportingPeriod).where(
-            BankReportingPeriod.id == period_id,
-            BankReportingPeriod.organization_id == ctx.organization_id,
-            BankReportingPeriod.bank_id == bank.id,
-        )
-    )
-    if period is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Reporting period not found."
-        )
-    return period
 
 
 def _require_actor(ctx: TenantContext) -> None:

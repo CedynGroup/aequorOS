@@ -153,23 +153,6 @@ STARTER_INDICATORS: tuple[StarterIndicator, ...] = (
 _STARTERS_BY_CODE = {starter.code: starter for starter in STARTER_INDICATORS}
 
 
-def _get_period_or_404(
-    db: Session, ctx: TenantContext, bank: Bank, period_id: UUID
-) -> BankReportingPeriod:
-    period = db.scalar(
-        select(BankReportingPeriod).where(
-            BankReportingPeriod.id == period_id,
-            BankReportingPeriod.organization_id == ctx.organization_id,
-            BankReportingPeriod.bank_id == bank.id,
-        )
-    )
-    if period is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Reporting period not found."
-        )
-    return period
-
-
 # --- register ---------------------------------------------------------------
 
 
@@ -573,7 +556,3 @@ def escalation_state(evaluations: list[EwiEvaluationRead], cfp_active: bool) -> 
     if "watch" in statuses:
         return "heightened_monitoring"
     return "normal"
-
-
-# Public aliases retain the existing implementations for reporting consumers.
-get_period_or_404 = _get_period_or_404

@@ -1112,15 +1112,3 @@ def orass_institution_code(db: Session, ctx: TenantContext, bank_id: str) -> str
             InstitutionProfile.bank_id == bank_id,
         )
     )
-
-
-def profile_exists(db: Session, ctx: TenantContext, bank_id: str) -> bool:
-    return (
-        db.scalar(
-            select(InstitutionProfile.id).where(
-                InstitutionProfile.organization_id == ctx.organization_id,
-                InstitutionProfile.bank_id == bank_id,
-            )
-        )
-        is not None
-    )

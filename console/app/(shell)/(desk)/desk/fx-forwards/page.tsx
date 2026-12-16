@@ -167,7 +167,7 @@ export default function FxForwardsPage() {
     <div>
       <PageHeader
         title="FX forwards"
-        sub="Covered-interest-parity outright-forward preview from two approved published curves and an FX spot. This is an auditable staff preview; publication remains a separate governed desk action."
+        subtitle="Covered-interest-parity outright-forward preview from two approved published curves and an FX spot. This is an auditable staff preview; publication remains a separate governed desk action."
       />
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,0.9fr)_minmax(28rem,1.1fr)]">

@@ -232,7 +232,7 @@ export default function CurveDefinitionsPage() {
     <div>
       <PageHeader
         title="Curve definitions"
-        sub="Governed forward-curve recipes (the Eikon Curve 1/2/3 analogue) under Track-2 dual control. The construction workspace applies an APPROVED definition to a cob's quotes; changing a definition is a rare, effective-dated, second-line-approved event."
+        subtitle="Governed forward-curve recipes (the Eikon Curve 1/2/3 analogue) under Track-2 dual control. The construction workspace applies an APPROVED definition to a cob's quotes; changing a definition is a rare, effective-dated, second-line-approved event."
         action={
           <Button
             icon={<Plus size={15} />}

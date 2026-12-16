@@ -168,7 +168,6 @@ ROLE_LABELS: Final[dict[str, str]] = {
 }
 _FALLBACK_ROLE_LABEL: Final = "Signed by"
 
-_APPEARANCE_FONT_SIZE: Final = 8
 
 #: Standard-14 Courier, referenced with /WinAnsiEncoding by pyHanko's simple
 #: font engine (see :class:`_WinAnsiFontEngine`). Monospace mirrors how the
@@ -236,9 +235,8 @@ _LABEL_MAX_SIZE: Final = 7.0
 _ID_MAX_SIZE: Final = 8.0
 _DETAIL_MAX_SIZE: Final = 7.5
 
-#: The mark's band. A fraction so it scales with a generous field, floored so a
-#: box the size of a form's ruled line still shows a recognisable stroke.
-_MARK_BAND_FRACTION: Final = 0.42
+#: The mark's band floor, so a box the size of a form's ruled line still shows a
+#: recognisable stroke.
 _MARK_BAND_MIN_HEIGHT: Final = 13
 
 #: The longest FIXED-FORMAT evidential line, in characters:
@@ -511,7 +509,6 @@ _SIGNING_RULE_Y_BY_LAYOUT: Final[dict[str, dict[str, int]]] = {
     "standard": {"preparer": 672, "approver": 580},
     "icaap": {"preparer": 390, "approver": 298, "board": 206},
 }
-_SIGNING_RULE_Y: Final[dict[str, int]] = _SIGNING_RULE_Y_BY_LAYOUT["standard"]
 #: field type → (left edge, width, height above the rule). Shared by both
 #: layouts: a signing block asks for the same four things wherever it is drawn.
 _SIGNING_CELLS: Final[dict[str, tuple[int, int, int]]] = {

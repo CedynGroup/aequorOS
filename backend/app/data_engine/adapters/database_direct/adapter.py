@@ -23,7 +23,6 @@ from datetime import date
 from pathlib import Path
 
 from app.data_engine.adapters.database_direct.extraction import (
-    StagedBundle,
     StagedTableError,
     parse_bundle,
     read_bundle,
@@ -132,11 +131,6 @@ def _discover_columns(
         samples = tuple(str(row[name]) for row in rows[:3] if row.get(name) is not None)
         discovered.append(SourceColumn(name=name, sample_values=samples))
     return tuple(discovered)
-
-
-def default_source_database(bundle: StagedBundle) -> str:
-    """The source-database label a staged bundle carries (for lineage/reporting)."""
-    return bundle.source_database
 
 
 register_adapter("DB_DIRECT", DatabaseDirectAdapter)

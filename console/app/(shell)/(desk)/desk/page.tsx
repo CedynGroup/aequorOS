@@ -255,7 +255,7 @@ export default function DeskIndexPage() {
               noPadding
             >
               {derived.pendingRows.length === 0 ? (
-                <EmptyState title="Nothing awaiting approval" hint="The maker-checker queue is clear." />
+                <EmptyState title="Nothing awaiting approval" description="The maker-checker queue is clear." />
               ) : (
                 <DataTable
                   columns={pendingColumns}
@@ -274,7 +274,7 @@ export default function DeskIndexPage() {
                 noPadding
               >
                 {data.determinations.length === 0 ? (
-                  <EmptyState title="No determinations yet" hint="The weekly pipeline has not run." />
+                  <EmptyState title="No determinations yet" description="The weekly pipeline has not run." />
                 ) : (
                   <DataTable
                     columns={determinationColumns}
@@ -291,7 +291,7 @@ export default function DeskIndexPage() {
                 noPadding
               >
                 {data.publications.length === 0 ? (
-                  <EmptyState title="No publications yet" hint="Approved determinations publish here." />
+                  <EmptyState title="No publications yet" description="Approved determinations publish here." />
                 ) : (
                   <DataTable
                     columns={publicationColumns}

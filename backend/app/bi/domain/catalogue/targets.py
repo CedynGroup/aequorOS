@@ -271,11 +271,6 @@ def variance_pct_is_a_difference(measure: MeasureDef) -> bool:
     return measure.value_type in DIFFERENCE_UNIT_LABELS
 
 
-def variance_pct_unit_label(measure: MeasureDef) -> str:
-    """The unit the base's ``variance_pct`` label must carry, per its convention."""
-    return DIFFERENCE_UNIT_LABELS.get(measure.value_type, RELATIVE_UNIT_LABEL)
-
-
 def _population(base: MeasureDef, version: str) -> tuple[RowFilter, ...]:
     """The rows of ``bi_fact_target`` this variant is about.
 

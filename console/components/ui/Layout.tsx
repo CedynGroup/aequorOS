@@ -3,17 +3,13 @@ import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
 
 /**
- * Page header. UPGRADED from the original thin `{ title, sub }` header:
- * adds an optional breadcrumb trail, a right-aligned actions slot, and an
- * `asOf` stamp — while staying an in-flow block (the console's <main> owns the
- * page padding, so this is deliberately NOT a full-bleed bordered bar).
- *
- * Back-compat: `sub` is honored as an alias of `subtitle`, so every existing
- * `<PageHeader title=… sub=… />` call still renders unchanged.
+ * Page header: a title, an optional subtitle and breadcrumb trail, a
+ * right-aligned actions slot, and an `asOf` stamp — staying an in-flow block
+ * (the console's <main> owns the page padding, so this is deliberately NOT a
+ * full-bleed bordered bar).
  */
 export function PageHeader({
   title,
-  sub,
   subtitle,
   breadcrumbs,
   action,
@@ -21,15 +17,12 @@ export function PageHeader({
   className = '',
 }: {
   title: ReactNode;
-  /** Legacy alias for `subtitle`. */
-  sub?: ReactNode;
   subtitle?: ReactNode;
   breadcrumbs?: { label: string; href?: string }[];
   action?: ReactNode;
   asOf?: string;
   className?: string;
 }) {
-  const secondary = subtitle ?? sub;
   return (
     <div className={`mb-6 ${className}`}>
       {breadcrumbs && breadcrumbs.length > 0 && (
@@ -55,7 +48,7 @@ export function PageHeader({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <h1 className="text-h1 text-navy">{title}</h1>
-          {secondary && <p className="mt-1 text-body text-slate">{secondary}</p>}
+          {subtitle && <p className="mt-1 text-body text-slate">{subtitle}</p>}
         </div>
         {(action || asOf) && (
           <div className="flex items-center gap-3">

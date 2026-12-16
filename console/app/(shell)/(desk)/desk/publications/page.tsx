@@ -141,7 +141,7 @@ export default function PublicationsPage() {
     <div>
       <PageHeader
         title="Publications"
-        sub="Deliberate, logged fan-outs of approved determinations into every bank's canonical store — one ingestion batch per bank, superseding by natural key."
+        subtitle="Deliberate, logged fan-outs of approved determinations into every bank's canonical store — one ingestion batch per bank, superseding by natural key."
       />
 
       <SectionCard
@@ -212,7 +212,7 @@ export default function PublicationsPage() {
                 ? "No publications match these filters"
                 : "Nothing published yet"
             }
-            hint={
+            description={
               filtersActive
                 ? "Clear the filters to see the full fan-out history."
                 : "Approve a determination on the Determinations screen and publish it — the fan-out record appears here."

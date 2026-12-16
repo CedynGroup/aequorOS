@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from typing import Literal
 
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.audit.chain import SYSTEM, Actor, append
@@ -395,7 +395,3 @@ def access_view(session: Session, ctx: AppContext) -> AccessView:
             for row in recent
         ],
     )
-
-
-def count_requests(session: Session) -> int:
-    return int(session.scalar(select(func.count()).select_from(OperatorAccessRequest)) or 0)

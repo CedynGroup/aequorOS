@@ -411,7 +411,7 @@ export default function DeterminationDetailPage() {
                 <div className="card">
                   <EmptyState
                     title="Not computed yet"
-                    hint="Run Compute rates package in the header, then review levels and week-over-week deltas."
+                    description="Run Compute rates package in the header, then review levels and week-over-week deltas."
                   />
                 </div>
               ) : (
@@ -741,7 +741,7 @@ export default function DeterminationDetailPage() {
                 {pubs.data && pubs.data.publications.length === 0 && (
                   <EmptyState
                     title="Not published yet"
-                    hint="Publish after Supervisor approval."
+                    description="Publish after Supervisor approval."
                   />
                 )}
                 {pubs.data && pubs.data.publications.length > 0 && (

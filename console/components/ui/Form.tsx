@@ -5,11 +5,8 @@ import type {
   TextareaHTMLAttributes,
 } from "react";
 
-/**
- * The shared control class. Exported for back-compat so the `inputClass`
- * string that was copy-pasted across desk pages resolves to one definition.
- */
-export const inputClass =
+/** The shared control class for every primitive below. */
+const inputClass =
   "w-full rounded-md border border-border bg-surface-base px-3 py-2 text-body text-ink placeholder:text-slate-light focus:border-focus focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-60";
 
 /**

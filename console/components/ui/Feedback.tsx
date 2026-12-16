@@ -57,30 +57,25 @@ export function ErrorPanel({
   );
 }
 
-/**
- * Empty state. Back-compatible with the original `{ title, hint }` signature;
- * also accepts `description` / `action` / `Icon` for the richer dashboard
- * grammar (stub pages use `title` + `hint`).
- */
+/** Empty state: a title, an optional description and action, and an icon. */
 export function EmptyState({
   title,
-  hint,
   description,
   action,
   Icon = Inbox,
 }: {
   title: string;
-  hint?: ReactNode;
   description?: ReactNode;
   action?: ReactNode;
   Icon?: typeof Inbox;
 }) {
-  const body = description ?? hint;
   return (
     <div className="flex flex-col items-center gap-2 p-10 text-center">
       <Icon size={22} className="text-slate-light" aria-hidden />
       <p className="text-body font-medium text-navy">{title}</p>
-      {body && <p className="max-w-md text-caption text-slate">{body}</p>}
+      {description && (
+        <p className="max-w-md text-caption text-slate">{description}</p>
+      )}
       {action && <div className="mt-2">{action}</div>}
     </div>
   );

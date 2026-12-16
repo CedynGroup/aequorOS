@@ -89,7 +89,6 @@ CASE_DECISIONS = {decision.value for decision in CaseDecision}
 RISK_LEVELS = {level.value for level in RiskLevel}
 OPEN_FINDING_STATUSES = {FindingStatus.OPEN.value, FindingStatus.NEEDS_REVIEW.value}
 SUPERSEDED_FINDING_STATUS = FindingStatus.SUPERSEDED.value
-FINDING_SOURCES = {source.value for source in FindingSource}
 DETERMINISTIC_FINDING_SOURCE = FindingSource.DETERMINISTIC_RULE.value
 MANUAL_FINDING_SOURCE = FindingSource.MANUAL.value
 CASE_SORT_OPTIONS = {sort.value for sort in CaseSort}

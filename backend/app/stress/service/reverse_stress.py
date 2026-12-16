@@ -26,9 +26,9 @@ from app.api.deps import TenantContext
 from app.capital.public import regulatory_capital
 from app.core.authorization import Module, Permission, Sensitivity
 from app.identity import public as scoped_authorization
-from app.identity.public import Bank, get_bank_or_404
+from app.identity.public import get_bank_or_404
 from app.liquidity.public import regulatory_liquidity
-from app.live.public import BankReportingPeriod, RegulatoryRun
+from app.live.public import RegulatoryRun, get_period_or_404
 from app.policy.public import regulatory_parameters
 from app.services.audit import record_event
 from app.stress.schemas.reverse_stress import ReverseStressRead, ReverseStressRunCreate
@@ -41,23 +41,6 @@ FRONTIER_SCENARIO = "frontier"
 
 _LIQUIDITY_AXIS_SCENARIO = "combined"
 _CAPITAL_AXIS_SCENARIO = "severe"
-
-
-def _get_period_or_404(
-    db: Session, ctx: TenantContext, bank: Bank, period_id: UUID
-) -> BankReportingPeriod:
-    period = db.scalar(
-        select(BankReportingPeriod).where(
-            BankReportingPeriod.id == period_id,
-            BankReportingPeriod.organization_id == ctx.organization_id,
-            BankReportingPeriod.bank_id == bank.id,
-        )
-    )
-    if period is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Reporting period not found."
-        )
-    return period
 
 
 def _hash(payload: dict[str, Any]) -> str:
@@ -81,7 +64,7 @@ def run_reverse_stress(
         sensitivity=Sensitivity.CONFIDENTIAL,
         surface="reverse_stress_run",
     )
-    period = _get_period_or_404(db, ctx, bank, payload.reporting_period_id)
+    period = get_period_or_404(db, ctx, bank, payload.reporting_period_id)
 
     # Anchor the frontier to the exact canonical state it searched over: the
     # baseline input hashes of both engines (same snapshots the official

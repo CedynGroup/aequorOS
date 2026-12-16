@@ -242,26 +242,6 @@ def expression_digest(source: str) -> str:
     return hashlib.sha256(source.encode("utf-8")).hexdigest()
 
 
-def dashboard_digest(dashboard: BiDashboard, *, as_of: date) -> str:
-    """The ``bi_query_log.query_hash`` for one dashboard read.
-
-    A dashboard read is not a ``BiQuery``, so ``query_log.query_digest`` cannot
-    state it. The question being asked is "this dashboard, at this version, for
-    this date", and the digest names exactly that — one way, with nothing in it
-    that can be read back as a value.
-    """
-
-    material = "\x1f".join(
-        (
-            DASHBOARD_SURFACE,
-            str(dashboard.id),
-            str(dashboard.current_version),
-            as_of.isoformat(),
-        )
-    )
-    return hashlib.sha256(material.encode("utf-8")).hexdigest()
-
-
 # --- reachability (never authority) ------------------------------------------------------
 
 

@@ -315,7 +315,6 @@ _BLOCKER_MESSAGES = engine.BlockerMessages(
         "officer must take this one."
     ),
 )
-_SEPARATION_MARKER = engine.SEPARATION_MARKER
 
 
 def _decision_blocker(state: ChainState, seq: int, actor: str | None) -> str | None:

@@ -113,7 +113,7 @@ export default function MarketWorkspacePage() {
     <div>
       <PageHeader
         title="Market workspace"
-        sub="Desk control room for rate packages, published curve tenors, QA review, and bank publication fan-out."
+        subtitle="Desk control room for rate packages, published curve tenors, QA review, and bank publication fan-out."
       />
 
       <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -161,7 +161,7 @@ export default function MarketWorkspacePage() {
           {determinations.data && rows.length === 0 && (
             <EmptyState
               title="No rate packages"
-              hint="Open a determination for the current COB to begin the desk workflow."
+              description="Open a determination for the current COB to begin the desk workflow."
             />
           )}
           {rows.length > 0 && (
@@ -194,7 +194,7 @@ export default function MarketWorkspacePage() {
           {definitions.data && activeCurves.length === 0 && (
             <EmptyState
               title="No approved curve definitions"
-              hint="A second operator must approve a definition before it can generate a curve."
+              description="A second operator must approve a definition before it can generate a curve."
             />
           )}
           {activeCurves.length > 0 && (
