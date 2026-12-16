@@ -30,6 +30,7 @@ const ERRORS: Record<string, string> = {
   session_expired: "Your session has ended. Sign in again to continue.",
   idp_unreachable: "The sign-in service could not be reached. Try again in a moment.",
   idp_refused: "The sign-in service did not sign you in.",
+  second_factor_required: "Sign-in needs your authenticator code. Sign in again and enter the code when asked.",
   sign_in_expired: "The sign-in took too long or was started in another window. Start again.",
   state_mismatch: "The sign-in could not be confirmed. Start again.",
   token_exchange_failed: "The sign-in service did not complete the sign-in. Try again.",
@@ -49,6 +50,13 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   const errorCode = param(params, "error");
   const error = errorCode ? (ERRORS[errorCode] ?? "The sign-in did not complete. Try again.") : null;
   const signedOut = param(params, "signed_out") === "1";
+  // Nothing to tell the supervisor: go straight to the identity service's sign-in
+  // form, so there is one sign-in screen rather than a button that leads to it. Every
+  // failure there returns here with an error, which this page then shows, so this
+  // cannot loop. Mock mode has no identity service and stays on this page.
+  if (!error && !signedOut && !config.mock) {
+    redirect(`/auth/login${next !== "/" ? `?next=${encodeURIComponent(next)}` : ""}`);
+  }
   const banner = config.env === "sandbox" ? "Sandbox · not official filings" : null;
 
   return (

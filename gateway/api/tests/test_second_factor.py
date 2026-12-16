@@ -96,7 +96,7 @@ def test_a_password_alone_gets_a_set_up_page_and_no_code(harness: Harness) -> No
     cookie = answer.headers["set-cookie"]
     assert "HttpOnly" in cookie
     page = step_page(harness)
-    assert "<svg" in page.text
+    assert "QR code for your authenticator app" in page.text
     assert 'role="img"' in page.text
     assert page.headers["cache-control"] == "no-store"
     assert "default-src 'none'" in page.headers["content-security-policy"]
@@ -132,7 +132,7 @@ def test_set_up_then_sign_in_carries_mfa_and_opens_the_portal(harness: Harness) 
     harness.clock.advance(seconds=30)
     verifier, page = begin(harness)
     assert "Enter your code" in page.text
-    assert "<svg" not in page.text  # the secret is never shown again
+    assert "QR code for your authenticator app" not in page.text  # never shown again
     redirect = submit_step(harness, page, code=code_now(harness, secret), method="totp")
     assert _amr(redeem(harness, redirect, verifier).json()["id_token"]) == ["pwd", "mfa"]
 

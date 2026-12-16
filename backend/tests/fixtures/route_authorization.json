@@ -6109,6 +6109,18 @@
           "method": "POST",
           "path": "/api/v1/authorization/bindings/{binding_id}/revoke",
           "endpoint": "app.identity.api.manage_authorization:revoke_authorization_binding"
+        },
+        {
+          "application": "tenant",
+          "method": "POST",
+          "path": "/api/v1/organization/members/invitations",
+          "endpoint": "app.identity.api.manage_authorization:invite_organization_member"
+        },
+        {
+          "application": "tenant",
+          "method": "POST",
+          "path": "/api/v1/organization/members/{user_id}/invitation",
+          "endpoint": "app.identity.api.manage_authorization:resend_organization_member_invitation"
         }
       ]
     },
@@ -6633,6 +6645,27 @@
           "method": "POST",
           "path": "/operator/v1/tenants/{org_id}/banks/{bank_id}/reporting-gateway/enrolment-requests/{request_id}/decline",
           "endpoint": "app.operator.api.reporting_gateway:decline_reporting_gateway_enrolment"
+        }
+      ]
+    },
+    {
+      "name": "public-app.identity.api.auth-sso_discover",
+      "kind": "public",
+      "basis": "Explicit public sign-in discovery: an email domain names the organization whose identity provider to start; the verified token still decides the tenant.",
+      "references": [
+        "tests/fixtures/public_routes.py:REVIEWED_PUBLIC_ROUTES",
+        "app/identity/api/auth.py:sso_discover"
+      ],
+      "authentication": null,
+      "dependencies": [
+        "app.identity.api.auth:_system_session"
+      ],
+      "routes": [
+        {
+          "application": "tenant",
+          "method": "POST",
+          "path": "/api/v1/auth/sso/discover",
+          "endpoint": "app.identity.api.auth:sso_discover"
         }
       ]
     },

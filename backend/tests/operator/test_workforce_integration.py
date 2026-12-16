@@ -99,6 +99,9 @@ def test_generic_oidc_preserves_access_without_google_claims(
     configure(monkeypatch, OIDC_ISSUER="https://workforce.example")
     oidc["iat"] = 0
     oidc["sub"] = "ama@aequoros.com"
+    # Google's claims are not asked of another provider, but a second factor is.
+    assert read_staff(operator_client) == 401
+    oidc["amr"] = ["pwd", "otp"]
     assert read_staff(operator_client) == 200
     configure(monkeypatch, OIDC_ALLOWED_GROUPS='["staff@aequoros.com"]')
     configure(

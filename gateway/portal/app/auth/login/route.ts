@@ -40,6 +40,9 @@ export async function GET(req: NextRequest) {
   const verifier = createCodeVerifier();
   const redirectUri = publicUrl("/auth/callback", config.baseUrl, req.url).href;
   const returnTo = safeReturnTo(req.nextUrl.searchParams.get("next"));
+  // A sign-in that came back without a second factor is retried once with a fresh
+  // sign-in at the provider (see the callback), which asks for the code.
+  const reauth = req.nextUrl.searchParams.get("reauth") === "1";
 
   const url = buildAuthorizeUrl({
     authorizationEndpoint,
@@ -49,12 +52,13 @@ export async function GET(req: NextRequest) {
     state,
     nonce,
     codeChallenge: codeChallengeS256(verifier),
+    freshSignIn: reauth,
   });
 
   const res = NextResponse.redirect(url, 303);
   res.cookies.set(
     OAUTH_COOKIE,
-    seal({ state, nonce, verifier, redirect_uri: redirectUri, return_to: returnTo, exp: nowSeconds() + SIGN_IN_SECONDS }, sessionKey(), OAUTH_COOKIE),
+    seal({ state, nonce, verifier, redirect_uri: redirectUri, return_to: returnTo, exp: nowSeconds() + SIGN_IN_SECONDS, reauth }, sessionKey(), OAUTH_COOKIE),
     { httpOnly: true, sameSite: "lax", secure: secureCookies(), path: "/auth", maxAge: SIGN_IN_SECONDS },
   );
   return res;

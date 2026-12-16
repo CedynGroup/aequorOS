@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
   const env = oidcEnv();
   if (!env) {
     return NextResponse.redirect(
-      new URL("/login?error=oidc_not_configured", req.url),
+      new URL("/login?error=oidc_not_configured", consoleBaseUrl(req)),
     );
   }
 
@@ -34,7 +34,7 @@ export async function GET(req: NextRequest) {
     authorizationEndpoint = (await discover(env.issuer)).authorization_endpoint;
   } catch {
     return NextResponse.redirect(
-      new URL("/login?error=idp_unreachable", req.url),
+      new URL("/login?error=idp_unreachable", consoleBaseUrl(req)),
     );
   }
 
@@ -54,11 +54,21 @@ export async function GET(req: NextRequest) {
   url.searchParams.set("code_challenge_method", "S256");
 
   applyWorkforcePolicy(url, env.issuer);
+  // A sign-in that came back without a second factor is retried once with a fresh
+  // sign-in at the provider (see the callback): Keycloak then asks for the code.
+  const reauth = req.nextUrl.searchParams.get("reauth") === "1";
+  if (reauth) url.searchParams.set("prompt", "login");
 
   const res = NextResponse.redirect(url);
   res.cookies.set(
     OAUTH_TXN_COOKIE,
-    encodeCookie({ state, nonce, verifier, redirect_uri: redirectUri }),
+    encodeCookie({
+      state,
+      nonce,
+      verifier,
+      redirect_uri: redirectUri,
+      reauth,
+    }),
     {
       httpOnly: true,
       sameSite: "lax",

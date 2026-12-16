@@ -1268,6 +1268,52 @@ class AuthSettings(BaseSettings):
         return value
 
 
+class IdentitySettings(BaseSettings):
+    """AequorOS' own identity service (Keycloak realm ``aequoros``), used to invite people.
+
+    An organization whose SSO connection points at this realm can invite its people
+    from the bank app: AequorOS creates the account, and the identity service emails
+    the person a link to set a password and an authenticator. The service account
+    (``IDENTITY_ADMIN_CLIENT_ID``) holds only the realm's user-management roles.
+    Unset ``IDENTITY_ADMIN_CLIENT_SECRET`` means inviting is unavailable.
+    """
+
+    model_config = SETTINGS_CONFIG
+
+    #: The identity service's public base URL, e.g. ``https://id.aequoros.com``.
+    base_url: str = Field(default="https://id.aequoros.com", alias="IDENTITY_BASE_URL")
+    realm: str = Field(default="aequoros", alias="IDENTITY_REALM")
+    admin_client_id: str = Field(
+        default="aequoros-identity-admin", alias="IDENTITY_ADMIN_CLIENT_ID"
+    )
+    admin_client_secret: str | None = Field(default=None, alias="IDENTITY_ADMIN_CLIENT_SECRET")
+    #: How long an invitation link stays valid (Keycloak's action-token lifespan).
+    invitation_lifespan_seconds: int = Field(
+        default=72 * 3600, ge=3600, le=30 * 24 * 3600, alias="IDENTITY_INVITATION_LIFESPAN_SECONDS"
+    )
+    #: Where the invitation returns the person once they have set their password.
+    bank_app_base_url: str = Field(default=DEFAULT_BANK_APP_BASE_URL, alias="BANK_APP_BASE_URL")
+
+    @field_validator("base_url", "bank_app_base_url", mode="before")
+    @classmethod
+    def trim_url(cls, value: str | None) -> str:
+        return str(value or "").strip().rstrip("/")
+
+    @field_validator("admin_client_secret", mode="before")
+    @classmethod
+    def blank_secret_is_unset(cls, value: str | None) -> str | None:
+        return value if value and str(value).strip() else None
+
+    @property
+    def issuer(self) -> str:
+        """The realm's OIDC issuer, as SSO connections store it."""
+        return f"{self.base_url}/realms/{self.realm}"
+
+    @property
+    def configured(self) -> bool:
+        return bool(self.base_url and self.admin_client_secret)
+
+
 class Settings(BaseSettings):
     model_config = SETTINGS_CONFIG
 
@@ -1292,6 +1338,7 @@ class Settings(BaseSettings):
     notifications: NotificationSettings = Field(default_factory=NotificationSettings)
     attestation: AttestationSettings = Field(default_factory=AttestationSettings)
     tsa: TsaSettings = Field(default_factory=TsaSettings)
+    identity: IdentitySettings = Field(default_factory=IdentitySettings)
 
     @property
     def storage_configured(self) -> bool:
@@ -1422,6 +1469,11 @@ class OperatorSettings(BaseSettings):
     oidc_google_policy_test_mode: bool = Field(
         default=False, alias="OPERATOR_OIDC_GOOGLE_POLICY_TEST_MODE"
     )
+    #: A non-Google provider (Keycloak) must record a second factor in ``amr``.
+    #: Off only for a provider that cannot report one; never off in production.
+    oidc_require_second_factor: bool = Field(
+        default=True, alias="OPERATOR_OIDC_REQUIRE_SECOND_FACTOR"
+    )
     oidc_session_max_age_seconds: int = Field(
         default=0, ge=0, le=43200, alias="OPERATOR_OIDC_SESSION_MAX_AGE_SECONDS"
     )
@@ -1467,6 +1519,8 @@ class OperatorSettings(BaseSettings):
     def guard_google_policy_test_mode(self) -> OperatorSettings:
         if self.oidc_google_policy_test_mode and not is_undeployed_environment():
             raise ValueError("OPERATOR_OIDC_GOOGLE_POLICY_TEST_MODE is limited to local/test.")
+        if not self.oidc_require_second_factor and not is_undeployed_environment():
+            raise ValueError("OPERATOR_OIDC_REQUIRE_SECOND_FACTOR=false is limited to local/test.")
         if self.reporting_gateway_forward_client_certificate and not is_undeployed_environment():
             raise ValueError(
                 "REPORTING_GATEWAY_FORWARD_CLIENT_CERTIFICATE is limited to local/test."

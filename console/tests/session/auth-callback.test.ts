@@ -55,7 +55,7 @@ async function withEnvironment(limit: string, run: () => Promise<void>) {
   }
 }
 
-function request() {
+function request(extra: { reauth?: boolean } = {}) {
   const req = new NextRequest(
     "https://console.example/api/auth/callback?code=fixture-code&state=fixture-state",
   );
@@ -66,6 +66,7 @@ function request() {
       nonce: "fixture-nonce",
       verifier: "fixture-verifier",
       redirect_uri: "https://console.example/api/auth/callback",
+      ...extra,
     }),
   );
   return req;
@@ -109,6 +110,7 @@ test("valid callback caps the session and clears the transaction at its original
     JSON.stringify({
       email: "staff@example.test",
       nonce: "fixture-nonce",
+      amr: ["pwd", "otp"],
       iat: issued,
       exp: issued + 3600,
     }),
@@ -331,5 +333,91 @@ test("console completes login through an HTTP mock provider with Google policy",
     await new Promise<void>((resolve, reject) =>
       server.close((error) => (error ? reject(error) : resolve())),
     );
+  }
+});
+
+function providerReturning(claims: Record<string, unknown>) {
+  const payload = Buffer.from(JSON.stringify(claims)).toString("base64url");
+  return async (input: RequestInfo | URL) => {
+    const url =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input.url;
+    if (url.endsWith("/.well-known/openid-configuration")) {
+      return Response.json({
+        authorization_endpoint: "https://callback-fixture.example/authorize",
+        token_endpoint: "https://callback-fixture.example/token",
+      });
+    }
+    return Response.json({ id_token: `header.${payload}.signature` });
+  };
+}
+
+test("a Keycloak sign-in without a second factor is retried once as a fresh sign-in", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"] });
+  const { GET } = await import("../../app/api/auth/callback/route");
+  const originalFetch = globalThis.fetch;
+  const issued = Math.floor(Date.now() / 1000);
+  // What Keycloak sends right after the person set up their authenticator: the
+  // session never recorded the code, so amr has the password only.
+  globalThis.fetch = providerReturning({
+    email: "staff@example.test",
+    nonce: "fixture-nonce",
+    amr: ["pwd"],
+    iat: issued,
+    exp: issued + 3600,
+  });
+  try {
+    await withEnvironment("900", async () => {
+      process.env.OPERATOR_OIDC_ISSUER = "https://callback-fixture.example";
+      const first = await GET(request());
+      assert.equal(
+        first.headers.get("location"),
+        "https://console.example/api/auth/login?reauth=1",
+      );
+      assert.equal(first.cookies.get(OAUTH_TXN_COOKIE)?.maxAge, 0);
+      assert.equal(first.cookies.has(SESSION_COOKIE), false);
+
+      const again = await GET(request({ reauth: true }));
+      assert.equal(
+        again.headers.get("location"),
+        "https://console.example/login?error=second_factor_required",
+      );
+      assert.equal(again.cookies.has(SESSION_COOKIE), false);
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("the retry asks the provider for a fresh sign-in and remembers it is a retry", async () => {
+  const { GET } = await import("../../app/api/auth/login/route");
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = providerReturning({});
+  try {
+    await withEnvironment("900", async () => {
+      process.env.OPERATOR_OIDC_ISSUER = "https://callback-fixture.example";
+      for (const [path, fresh] of [
+        ["/api/auth/login", false],
+        ["/api/auth/login?reauth=1", true],
+      ] as const) {
+        const response = await GET(
+          new NextRequest(`https://console.example${path}`),
+        );
+        const location = new URL(response.headers.get("location") ?? "");
+        assert.equal(
+          location.searchParams.get("prompt"),
+          fresh ? "login" : null,
+        );
+        const txn = decodeCookie<{ reauth?: boolean }>(
+          response.cookies.get(OAUTH_TXN_COOKIE)?.value,
+        );
+        assert.equal(txn?.reauth, fresh);
+      }
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });

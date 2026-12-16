@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Clock3,
   KeyRound,
+  Mail,
   OctagonAlert,
   Plus,
   ShieldCheck,
@@ -20,6 +21,7 @@ import type {
   BindingRead,
   AccessRequestRead,
   GrantReasonCategory,
+  MemberInvitationRead,
   MemberRead,
   MemberListRead,
   SodDecisionRead,
@@ -70,6 +72,7 @@ import {
   type SodFinding,
 } from "@/lib/api/sodDecision";
 import BookCoverageControl from "./BookCoverageControl";
+import { canResendInvitation, invitationNotice } from "@/lib/invitations";
 import {
   grantDraftStorageKey,
   readGrantDraft,
@@ -178,6 +181,17 @@ export default function MembersPanel() {
   const [requestedGrant, setRequestedGrant] =
     useState<AccessRequestRead | null>(null);
   const [rejecting, setRejecting] = useState<AccessRequestRead | null>(null);
+  const [inviting, setInviting] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const resend = useMutation({
+    mutationFn: (member: MemberRead) =>
+      authorizationApi.resendOrganizationMemberInvitation({
+        userId: member.userId,
+      }),
+    onSuccess: (result) => setNotice(invitationNotice(result)),
+    onError: async (failure) =>
+      setNotice((await normalizeApiError(failure)).message),
+  });
 
   const members = membersQuery.data?.members ?? [];
   useEffect(() => {
@@ -230,13 +244,34 @@ export default function MembersPanel() {
         title="Members"
         action={
           membersQuery.data ? (
-            <span className="text-caption text-slate">
-              {members.length} {members.length === 1 ? "member" : "members"}
+            <span className="flex items-center gap-3">
+              <span className="text-caption text-slate">
+                {members.length} {members.length === 1 ? "member" : "members"}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setNotice(null);
+                  setInviting(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-caption font-medium text-navy hover:bg-surface-muted"
+              >
+                <Mail size={14} aria-hidden />
+                Invite
+              </button>
             </span>
           ) : undefined
         }
       />
       <CardBody className="p-0">
+        {notice && (
+          <p
+            role="status"
+            className="border-b border-border-light bg-surface px-5 py-3 text-caption text-navy"
+          >
+            {notice}
+          </p>
+        )}
         {(accessRequestsQuery.data?.requests.length ?? 0) > 0 && (
           <div className="border-b border-border-light bg-warning-light/35 p-5">
             <p className="text-body font-medium text-navy">Requested access</p>
@@ -304,6 +339,17 @@ export default function MembersPanel() {
                 member={member}
                 onOpen={() => setSelected(member)}
                 onGrant={() => setGranting(member)}
+                onResend={
+                  canResendInvitation(member)
+                    ? () => {
+                        setNotice(null);
+                        resend.mutate(member);
+                      }
+                    : undefined
+                }
+                resending={
+                  resend.isPending && resend.variables?.userId === member.userId
+                }
               />
             ))}
           </ul>
@@ -393,6 +439,16 @@ export default function MembersPanel() {
           }}
         />
       )}
+      {inviting && (
+        <InviteDialog
+          onClose={() => setInviting(false)}
+          onInvited={(result) => {
+            setInviting(false);
+            setNotice(invitationNotice(result));
+            void queryClient.invalidateQueries({ queryKey: MEMBERS_KEY });
+          }}
+        />
+      )}
       {rejecting && (
         <RejectRequestDialog
           request={rejecting}
@@ -413,10 +469,14 @@ function MemberRow({
   member,
   onOpen,
   onGrant,
+  onResend,
+  resending = false,
 }: {
   member: MemberRead;
   onOpen: () => void;
   onGrant: () => void;
+  onResend?: () => void;
+  resending?: boolean;
 }) {
   const name = memberName(member);
   const authority = visibleGrantFragments(member.grants);
@@ -470,6 +530,17 @@ function MemberRow({
         </span>
         <ChevronRight className="shrink-0 text-slate" size={17} aria-hidden />
       </button>
+      {onResend && (
+        <button
+          type="button"
+          onClick={onResend}
+          disabled={resending}
+          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-border px-3 py-2 text-caption font-medium text-navy hover:bg-surface-muted disabled:opacity-50"
+        >
+          <Mail size={14} aria-hidden />
+          {resending ? "Sending…" : "Resend invitation"}
+        </button>
+      )}
       <button
         type="button"
         onClick={onGrant}
@@ -1633,6 +1704,97 @@ function RejectRequestDialog({
           >
             <X size={15} aria-hidden />{" "}
             {reject.isPending ? "Rejecting…" : "Reject request"}
+          </button>
+        </div>
+      </form>
+    </DialogFrame>
+  );
+}
+
+function InviteDialog({
+  onClose,
+  onInvited,
+}: {
+  onClose: () => void;
+  onInvited: (result: MemberInvitationRead) => void;
+}) {
+  const [email, setEmail] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const invite = useMutation({
+    mutationFn: () =>
+      authorizationApi.inviteOrganizationMember({
+        memberInviteRequest: {
+          email: email.trim(),
+          displayName: displayName.trim() || null,
+        },
+      }),
+    onSuccess: onInvited,
+    onError: async (failure) =>
+      setError((await normalizeApiError(failure)).message),
+  });
+  const complete = email.trim().includes("@");
+  return (
+    <DialogFrame title="Invite a member" onClose={onClose}>
+      <form
+        className="space-y-4 p-5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setError(null);
+          if (complete) invite.mutate();
+        }}
+      >
+        <p className="text-body text-slate">
+          They get an email to verify their address, choose a password and set
+          up an authenticator. After that they sign in with single sign-on.
+          Inviting someone gives them no access: add a grant once they appear
+          below.
+        </p>
+        <label className="block">
+          <span className="mb-1.5 block text-caption font-medium text-navy">
+            Work email
+          </span>
+          <input
+            type="email"
+            required
+            autoComplete="off"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            className="w-full rounded-md border border-border bg-surface px-3 py-2.5 text-body text-navy"
+          />
+        </label>
+        <label className="block">
+          <span className="mb-1.5 block text-caption font-medium text-navy">
+            Name <span className="font-normal text-slate">(optional)</span>
+          </span>
+          <input
+            type="text"
+            autoComplete="off"
+            value={displayName}
+            onChange={(event) => setDisplayName(event.target.value)}
+            className="w-full rounded-md border border-border bg-surface px-3 py-2.5 text-body text-navy"
+          />
+        </label>
+        {error && (
+          <p role="alert" className="text-caption text-critical">
+            {error}
+          </p>
+        )}
+        <div className="flex justify-end gap-3">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md border border-border px-4 py-2.5 text-body font-medium text-navy hover:bg-surface-muted"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={!complete || invite.isPending}
+            className="inline-flex items-center gap-2 rounded-md btn-primary px-4 py-2.5 text-body font-medium disabled:opacity-50"
+          >
+            <Mail size={15} aria-hidden />
+            {invite.isPending ? "Sending…" : "Send invitation"}
           </button>
         </div>
       </form>

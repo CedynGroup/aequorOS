@@ -105,6 +105,14 @@ def enter_sso_organization(db: Session, *, issuer: str, audience: object) -> Non
         enter_organization(db, organizations[0])
 
 
+def leave_organization(db: Session) -> None:
+    """Undo :func:`enter_organization` for the rest of this pre-sign-in session."""
+    if "organization_id" in db.info:
+        del db.info["organization_id"]
+    if db.get_bind().dialect.name == "postgresql":
+        _ = db.execute(text("SELECT set_config('app.organization_id', '', true)"))
+
+
 def enter_enabled_sso_organization(db: Session) -> None:
     """Enter the tenant of the deployment's single enabled SSO connection.
 
@@ -116,6 +124,63 @@ def enter_enabled_sso_organization(db: Session) -> None:
         raise sso_config.MULTIPLE_ENABLED_CONNECTIONS
     if organizations:
         enter_organization(db, organizations[0])
+
+
+def enter_sso_client_organization(db: Session, organization_id: str | None) -> bool:
+    """Enter the organization whose sign-in the dashboard is starting.
+
+    With an organization, enter it only when it has an enabled connection and say
+    whether it did; without one, fall back to the single enabled connection.
+    """
+    if organization_id is None:
+        enter_enabled_sso_organization(db)
+        return True
+    if organization_id not in enabled_sso_organizations(db):
+        return False
+    enter_organization(db, organization_id)
+    return True
+
+
+def sso_domain_organizations(db: Session, domain: str) -> list[str]:
+    """The organizations whose enabled SSO connection admits this email domain.
+
+    Each enabled connection is read inside its own tenant, so this needs no wider
+    database grant than SSO routing already has. Enabled connections are few: one
+    per organization that signs in with SSO.
+    """
+    wanted = domain.strip().lower()
+    if not wanted:
+        return []
+    previous = db.info.get("organization_id")
+    previous_bank = db.info.get("bank_id")
+    previous_info = set(db.info)
+    matches: list[str] = []
+    try:
+        for organization_id in enabled_sso_organizations(db):
+            enter_organization(db, organization_id)
+            connection = sso_config.get_connection(db, organization_id)
+            if connection is not None and wanted in connection.allowed_email_domains:
+                matches.append(organization_id)
+    finally:
+        if isinstance(previous, str):
+            enter_organization(db, previous)
+            if "bank_id" in previous_info:
+                db.info["bank_id"] = previous_bank
+            if isinstance(previous_bank, str) and db.get_bind().dialect.name == "postgresql":
+                _ = db.execute(
+                    text("SELECT set_config('app.bank_id', :bank_id, true)"),
+                    {"bank_id": previous_bank},
+                )
+        else:
+            leave_organization(db)
+    return matches
+
+
+def discovery_organization(db: Session, email: str) -> str | None:
+    """The one organization an email's domain signs in with, or ``None``."""
+    _, _, domain = email.strip().lower().rpartition("@")
+    organizations = sso_domain_organizations(db, domain)
+    return organizations[0] if len(organizations) == 1 else None
 
 
 def record_unattributed_failure(

@@ -68,6 +68,12 @@ REVIEWED_PUBLIC_ROUTES: dict[RouteKey, PublicRouteReview] = {
         "Explicit public boolean SSO-availability probe for the login page.",
         "app/identity/api/auth.py:sso_status",
     ),
+    ("tenant", "POST", "/api/v1/auth/sso/discover"): PublicRouteReview(
+        "app.identity.api.auth:sso_discover",
+        "Explicit public sign-in discovery: an email domain names the organization "
+        "whose identity provider to start; the verified token still decides the tenant.",
+        "app/identity/api/auth.py:sso_discover",
+    ),
     ("tenant", "POST", "/api/v1/auth/logout"): PublicRouteReview(
         "app.identity.api.auth:logout",
         "Explicit unauthenticated logout: always 204, even for an unknown refresh token.",

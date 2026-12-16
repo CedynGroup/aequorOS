@@ -44,6 +44,15 @@ test("configuration: development conveniences never reach production", () => {
   assert.equal(prod.oidc.issuer, "https://idp");
 });
 
+test("configuration: only local and test may waive the second factor", () => {
+  assert.equal(readConfig({ NODE_ENV: "development" }).requireSecondFactor, true);
+  assert.equal(readConfig({ NODE_ENV: "development", GATEWAY_IDP_MFA_REQUIRED: "false" }).requireSecondFactor, false);
+  assert.equal(readConfig({ GATEWAY_ENV: "test", GATEWAY_IDP_MFA_REQUIRED: "0" }).requireSecondFactor, false);
+  const deployed = { GATEWAY_API_URL: "https://api", GATEWAY_OIDC_ISSUER: "https://idp", GATEWAY_OIDC_CLIENT_ID: "c", GATEWAY_IDP_MFA_REQUIRED: "false" };
+  assert.equal(readConfig({ ...deployed, GATEWAY_ENV: "production" }).requireSecondFactor, true);
+  assert.equal(readConfig({ ...deployed, GATEWAY_ENV: "sandbox" }).requireSecondFactor, true);
+});
+
 test("CSV cells are escaped and spreadsheet formulas neutralised", () => {
   assert.equal(csvCell('He said "hi", then left'), '"He said ""hi"", then left"');
   assert.equal(csvCell("=HYPERLINK(1)"), "'=HYPERLINK(1)");

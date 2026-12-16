@@ -125,3 +125,23 @@ class TestLoopbackIssuerCarveOut:
     def test_https_discovery_rule_unchanged_for_non_loopback(self) -> None:
         with pytest.raises(security.TokenInvalidError, match="must be https"):
             security._discover_jwks_uri("http://idp.example.com")
+
+
+def test_the_second_factor_rule_can_be_relaxed_only_outside_deployed_environments(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A Keycloak sign-in without an authenticator code is refused in production."""
+    monkeypatch.setenv("OPERATOR_OIDC_REQUIRE_SECOND_FACTOR", "false")
+    try:
+        monkeypatch.setenv("APP_ENV", "local")
+        get_settings.cache_clear()
+        get_operator_settings.cache_clear()
+        assert get_operator_settings().oidc_require_second_factor is False
+        monkeypatch.setenv("APP_ENV", "production")
+        get_settings.cache_clear()
+        get_operator_settings.cache_clear()
+        with pytest.raises(ValueError, match="OPERATOR_OIDC_REQUIRE_SECOND_FACTOR"):
+            get_operator_settings()
+    finally:
+        get_settings.cache_clear()
+        get_operator_settings.cache_clear()

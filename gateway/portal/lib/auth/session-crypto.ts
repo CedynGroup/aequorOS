@@ -74,6 +74,8 @@ export type OauthTransaction = {
   return_to: string;
   /** Unix seconds. */
   exp: number;
+  /** Set when this sign-in was forced fresh (prompt=login) to collect a second factor. */
+  reauth?: boolean;
 };
 
 export function nowSeconds(now: number = Date.now()): number {

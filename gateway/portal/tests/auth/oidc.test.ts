@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { FetchLike } from "../../lib/api/client";
-import { buildAuthorizeUrl, checkIdTokenClaims, decodeJwtPayload, discover, exchangeCode } from "../../lib/auth/oidc";
+import { buildAuthorizeUrl, checkIdTokenClaims, decodeJwtPayload, discover, endSessionUrl, exchangeCode, hasSecondFactor } from "../../lib/auth/oidc";
 
 const now = Date.parse("2026-11-21T12:00:00Z");
 const exp = Math.floor(now / 1000) + 600;
@@ -76,4 +76,34 @@ test("the code exchange posts the PKCE verifier and returns the ID token", async
   assert.equal(form.get("client_secret"), null, "public client sends no secret");
   await assert.rejects(exchangeCode({ tokenEndpoint: "t", code: "c", redirectUri: "r", clientId: "c", clientSecret: null, codeVerifier: "v" }, async () => new Response("{}")), /no ID token/);
   await assert.rejects(exchangeCode({ tokenEndpoint: "t", code: "c", redirectUri: "r", clientId: "c", clientSecret: "s", codeVerifier: "v" }, async () => new Response("", { status: 400 })), /HTTP 400/);
+});
+
+test("RP-initiated logout names the token, the client and where to come back to", () => {
+  const url = endSessionUrl("https://sso.example/realms/aequoros/protocol/openid-connect/logout", {
+    idToken: "tok",
+    clientId: "srg-portal",
+    afterLogout: "https://portal.example/sign-in?signed_out=1",
+  });
+  assert.equal(url.origin + url.pathname, "https://sso.example/realms/aequoros/protocol/openid-connect/logout");
+  assert.equal(url.searchParams.get("id_token_hint"), "tok");
+  assert.equal(url.searchParams.get("client_id"), "srg-portal");
+  assert.equal(url.searchParams.get("post_logout_redirect_uri"), "https://portal.example/sign-in?signed_out=1");
+});
+
+test("a retry asks the provider for a fresh sign-in; a first attempt does not", () => {
+  const base = { authorizationEndpoint: "http://idp/authorize", clientId: "srg-portal", redirectUri: "http://localhost:3100/auth/callback", scope: "openid", state: "st", nonce: "no", codeChallenge: "ch" };
+  assert.equal(buildAuthorizeUrl(base).searchParams.get("prompt"), null);
+  assert.equal(buildAuthorizeUrl({ ...base, freshSignIn: true }).searchParams.get("prompt"), "login");
+});
+
+test("only an amr naming a second factor counts as one", () => {
+  assert.equal(hasSecondFactor({ amr: ["pwd", "otp"] }), true);
+  assert.equal(hasSecondFactor({ amr: ["pwd", "mfa"] }), true);
+  assert.equal(hasSecondFactor({ amr: ["pwd"] }), false);
+  assert.equal(hasSecondFactor({ amr: ["otp"] }), false);
+  assert.equal(hasSecondFactor({ amr: ["hwk"] }), false);
+  assert.equal(hasSecondFactor({ amr: ["swk"] }), false);
+  assert.equal(hasSecondFactor({ amr: "otp" }), false);
+  assert.equal(hasSecondFactor({}), false);
+  assert.equal(hasSecondFactor(null), false);
 });

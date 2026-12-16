@@ -16,7 +16,7 @@ from collections.abc import Iterator
 from typing import Annotated, Literal, cast
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -43,6 +43,8 @@ from app.identity.schemas.auth import (
     SsoClientConfigResponse,
     SsoConnectionResponse,
     SsoConnectionUpdateRequest,
+    SsoDiscoveryRequest,
+    SsoDiscoveryResponse,
     SsoLoginRequest,
     SsoStatusResponse,
     TokenRefreshRequest,
@@ -170,14 +172,19 @@ def sso_status(db: SystemDb) -> SsoStatusResponse:
     Runs on the system session because it is called before any tenant context
     exists; it discloses only a boolean.
     """
-    try:
-        pre_tenant.enter_enabled_sso_organization(db)
-        config = sso_config.resolve_client_config(db)
-    except HTTPException:
-        # >1 enabled connection is a server misconfiguration; the login page
-        # just hides the button rather than erroring.
-        return SsoStatusResponse(enabled=False)
-    return SsoStatusResponse(enabled=config is not None)
+    return SsoStatusResponse(enabled=bool(pre_tenant.enabled_sso_organizations(db)))
+
+
+@router.post("/sso/discover", response_model=SsoDiscoveryResponse, operation_id="authSsoDiscover")
+def sso_discover(payload: SsoDiscoveryRequest, db: SystemDb) -> SsoDiscoveryResponse:
+    """Public: which organization's single sign-on a work email uses.
+
+    The answer only decides where the browser is sent to sign in. The tenant is
+    still decided by the verified token's issuer and audience.
+    """
+    return SsoDiscoveryResponse(
+        organization_id=pre_tenant.discovery_organization(db, payload.email)
+    )
 
 
 @router.get(
@@ -308,6 +315,7 @@ def reject_sso_access_request(
 def sso_client_config(
     db: SystemDb,
     x_internal_auth: Annotated[str | None, Header(alias="X-Internal-Auth")] = None,
+    organization: Annotated[str | None, Query(max_length=32)] = None,
 ) -> SsoClientConfigResponse:
     """Server-to-server only: the dashboard's NextAuth fetches the full OIDC
     client config (secret included) to run the sign-in flow. Gated by
@@ -321,8 +329,10 @@ def sso_client_config(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid internal key."
         )
-    pre_tenant.enter_enabled_sso_organization(db)
-    config = sso_config.resolve_client_config(db)
+    organization_id = organization.strip().upper() if organization else None
+    if not pre_tenant.enter_sso_client_organization(db, organization_id):
+        return SsoClientConfigResponse(enabled=False)
+    config = sso_config.resolve_client_config(db, organization_id)
     if config is None:
         return SsoClientConfigResponse(enabled=False)
     return SsoClientConfigResponse(

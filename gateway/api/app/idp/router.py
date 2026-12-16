@@ -96,6 +96,16 @@ def discovery(request: Request) -> JSONResponse:
     )
 
 
+@router.get("/icon.svg")
+def icon() -> Response:
+    """The sign-in pages' favicon: the AequorOS mark, as on the portal."""
+    return Response(
+        pages.ICON_SVG,
+        media_type="image/svg+xml",
+        headers={"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff"},
+    )
+
+
 @router.get("/jwks")
 def jwks(request: Request) -> JSONResponse:
     return JSONResponse(jwks_document(get_ctx(request).keys.public_keys("devidp")))

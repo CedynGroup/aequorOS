@@ -1,0 +1,123 @@
+# =============================================================================
+# AequorOS identity: Keycloak at https://id.aequoros.com, realm "aequoros".
+#
+# Coolify: a Docker Compose application built from this repository, base
+# directory /deploy/keycloak, compose file /docker-compose.keycloak.yml. Give the
+# keycloak service the domain https://id.aequoros.com:8080 (Coolify's proxy
+# terminates TLS and forwards X-Forwarded-* headers). Nothing else is set in
+# Coolify: no environment rows.
+#
+# The keycloak image is built from ./Dockerfile: Keycloak 26.8.2 with the AequorOS
+# sign-in screens and emails (./theme/aequoros) built in. Coolify runs compose from
+# the base directory, so the build context "." is this directory there and here.
+#
+# THE DATA OUTLIVES THE COOLIFY RESOURCE. Both volumes are external, named after the
+# Coolify service that first created them (etge5vhozu1xy14ls46mmqj5, 2026-12-15), so
+# replacing or recreating the resource keeps every user, credential and secret.
+# Never delete them with a resource; on a new host create them first:
+#   docker volume create etge5vhozu1xy14ls46mmqj5_keycloak-db
+#   docker volume create etge5vhozu1xy14ls46mmqj5_keycloak-secrets
+#
+# SECRETS ARE MADE ON THE HOST, NOT TYPED ANYWHERE. On first start the `secrets`
+# service writes a random database password and a random bootstrap-admin password
+# into the private `keycloak-secrets` volume; Postgres and Keycloak read them from
+# there. Fetch the admin password once over SSH (deploy/keycloak/README.md), use it
+# to apply the realm, and keep it in ~/.aequoros, never in a repository or a chat.
+#
+# Coolify rules (deploy/README.md): no dollar-brace interpolation anywhere, comments
+# included, and no bind mount of a repository file: Coolify materialises only this
+# file on the host. The two dollar signs below are compose escapes for the shell.
+# =============================================================================
+
+services:
+  secrets:
+    image: postgres:17.6-alpine
+    restart: "no"
+    user: "0:0"
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+        umask 077
+        for name in db_password admin_password; do
+          if [ ! -s "/secrets/$$name" ]; then
+            tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 40 > "/secrets/$$name"
+          fi
+        done
+        # Postgres (uid 70) and Keycloak (uid 1000) read the files; nobody else can.
+        chown 1000:70 /secrets/db_password /secrets/admin_password
+        chmod 0440 /secrets/db_password /secrets/admin_password
+    volumes:
+      - keycloak-secrets:/secrets
+
+  postgres:
+    image: postgres:17.6-alpine
+    restart: unless-stopped
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD_FILE: /secrets/db_password
+    volumes:
+      - keycloak-db:/var/lib/postgresql/data
+      - keycloak-secrets:/secrets:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "keycloak", "-d", "keycloak"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  keycloak:
+    # Pinned in ./Dockerfile: the realm script and the AequorOS apps were tested
+    # against Keycloak 26.8.2.
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_HOSTNAME: https://id.aequoros.com
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: aequoros-bootstrap
+    entrypoint:
+      - /bin/bash
+      - -c
+      - |
+        set -eu
+        export KC_DB_PASSWORD="$$(cat /secrets/db_password)"
+        export KC_BOOTSTRAP_ADMIN_PASSWORD="$$(cat /secrets/admin_password)"
+        exec /opt/keycloak/bin/kc.sh start --optimized
+    volumes:
+      - keycloak-secrets:/secrets:ro
+    expose:
+      - "8080"
+    healthcheck:
+      # The image has no curl; bash's /dev/tcp asks the management port directly.
+      test:
+        - CMD-SHELL
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /health/ready HTTP/1.0\r\n\r\n' >&3 &&
+          grep -q '"UP"' <&3
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+volumes:
+  keycloak-db:
+    external: true
+    name: etge5vhozu1xy14ls46mmqj5_keycloak-db
+  keycloak-secrets:
+    external: true
+    name: etge5vhozu1xy14ls46mmqj5_keycloak-secrets

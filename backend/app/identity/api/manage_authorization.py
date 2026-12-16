@@ -53,13 +53,15 @@ from app.identity.schemas.authorization import (
     DataScopeOptionRead,
     InstitutionDirectoryEntryRead,
     InstitutionDirectoryRead,
+    MemberInvitationRead,
+    MemberInviteRequest,
     MemberListRead,
     MemberRead,
     ScopedGrantInput,
     SodDecisionRead,
     SodPolicyFindingRead,
 )
-from app.identity.service import authorization, grant_administration
+from app.identity.service import authorization, grant_administration, invitations
 from app.models.organization import Organization
 from app.policy.models.institution_type import InstitutionType
 from app.services.audit import record_event
@@ -1083,6 +1085,8 @@ def revoke_authorization_binding(
 
 
 def _lifecycle_status(user: User) -> Literal["active", "invited", "deactivated"]:
+    if invitations.is_invited(user):
+        return "invited"
     if user.is_active:
         return "active"
     if (
@@ -1271,6 +1275,49 @@ def _declared_branches(
         region = str(row.get("region") or "").strip()
         entries[code] = BranchDirectoryEntryRead(code=code, name=name, region=region or None)
     return sorted(entries.values(), key=lambda entry: (entry.name.casefold(), entry.code))
+
+
+def _invitation_read(result: invitations.InvitationResult) -> MemberInvitationRead:
+    return MemberInvitationRead(
+        user_id=result.user_id, email=result.email, outcome=result.outcome.value
+    )
+
+
+def _invitation_error(exc: invitations.InvitationError) -> HTTPException:
+    return HTTPException(status_code=exc.status_code, detail=exc.message)
+
+
+@router.post(
+    "/organization/members/invitations",
+    response_model=MemberInvitationRead,
+    status_code=status.HTTP_201_CREATED,
+    operation_id="inviteOrganizationMember",
+)
+def invite_organization_member(
+    payload: MemberInviteRequest, db: DbSession, ctx: GrantAdminTenant
+) -> MemberInvitationRead:
+    """Create a member's account and email them a link to set up their sign-in."""
+    try:
+        result = invitations.invite(db, ctx, email=payload.email, display_name=payload.display_name)
+    except invitations.InvitationError as exc:
+        raise _invitation_error(exc) from exc
+    return _invitation_read(result)
+
+
+@router.post(
+    "/organization/members/{user_id}/invitation",
+    response_model=MemberInvitationRead,
+    operation_id="resendOrganizationMemberInvitation",
+)
+def resend_organization_member_invitation(
+    user_id: UUID, db: DbSession, ctx: GrantAdminTenant
+) -> MemberInvitationRead:
+    """Send the setup email again to a member who has not signed in yet."""
+    try:
+        result = invitations.resend(db, ctx, user_id=user_id)
+    except invitations.InvitationError as exc:
+        raise _invitation_error(exc) from exc
+    return _invitation_read(result)
 
 
 @router.get(

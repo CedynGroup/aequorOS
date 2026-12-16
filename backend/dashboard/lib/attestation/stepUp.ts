@@ -22,6 +22,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { backendRequest } from "../backendRequest";
 import { guardedFetch } from "../outbound";
+import { normalizeOrganizationId } from "../ssoOrganization";
 
 /** Correlates the authorize redirect with its callback. HttpOnly, short-lived. */
 export const STATE_COOKIE = "aeq-stepup-state";
@@ -96,14 +97,25 @@ export function unverifiedNonce(idToken: string): string | null {
  * mean SSO is off, which the caller reports as such. Anything else throws, so a
  * broken backend is never mistaken for a deliberate absence of SSO.
  */
-export async function fetchClientConfig(): Promise<OidcClientConfig> {
+export async function fetchClientConfig(
+  organizationId?: string | null,
+): Promise<OidcClientConfig> {
   const internalKey = process.env.SSO_INTERNAL_KEY;
   if (!internalKey) return { enabled: false };
-  const response = await backendRequest(`${apiBase()}/auth/sso/client-config`, {
-    headers: { "X-Internal-Auth": internalKey },
-    cache: "no-store",
-    signal: AbortSignal.timeout(5000),
-  });
+  // The signer's own organization: once more than one organization signs in
+  // with SSO, the backend refuses to guess (409) without it.
+  const organization = normalizeOrganizationId(organizationId);
+  const query = organization
+    ? `?organization=${encodeURIComponent(organization)}`
+    : "";
+  const response = await backendRequest(
+    `${apiBase()}/auth/sso/client-config${query}`,
+    {
+      headers: { "X-Internal-Auth": internalKey },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    },
+  );
   if (response.status === 404) return { enabled: false };
   if (!response.ok) {
     throw new Error(

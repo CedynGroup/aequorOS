@@ -140,7 +140,12 @@ function UserMenu({ identity }: { identity: Identity }) {
   async function signOut() {
     clearToken();
     try {
-      await workforceLogout();
+      const { end_session_url } = await workforceLogout();
+      if (end_session_url) {
+        // The identity provider ends its own session, then returns to /login.
+        window.location.assign(end_session_url);
+        return;
+      }
     } catch {
       // Cookie clearing failed (console route unreachable) — the redirect to
       // /login still ends the usable session; the cookie dies with the token exp.

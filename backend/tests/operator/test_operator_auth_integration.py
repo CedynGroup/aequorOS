@@ -434,6 +434,58 @@ class TestOidcRowParity:
         assert response.status_code == 401
 
 
+# -- Keycloak (any non-Google provider) must record a second factor ----------------
+@pytest.fixture
+def keycloak_configured(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPERATOR_OIDC_ISSUER", "https://sso.example.test/realms/aequoros")
+    monkeypatch.setenv("OPERATOR_OIDC_CLIENT_ID", "aequoros-console")
+    get_operator_settings.cache_clear()
+
+
+def keycloak_verifier(monkeypatch: pytest.MonkeyPatch, email: str, amr: list[str] | None) -> None:
+    def _fake(_token: str, *, issuer: str, audience: str) -> dict[str, Any]:
+        _ = issuer, audience
+        claims: dict[str, Any] = {"email": email, "email_verified": True, "sub": "kc-sub"}
+        if amr is not None:
+            claims["amr"] = amr
+        return claims
+
+    monkeypatch.setattr(security, "verify_oidc_id_token", _fake)
+
+
+class TestKeycloakSecondFactor:
+    def test_a_password_and_code_sign_in_is_accepted(
+        self,
+        operator_client: TestClient,
+        operator_db: Session,
+        keycloak_configured: None,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        make_operator(operator_db, "staff@aequoros.com", role="operator_admin")
+        keycloak_verifier(monkeypatch, "staff@aequoros.com", ["pwd", "otp"])
+        response = operator_client.get(
+            "/operator/v1/operators", headers=operator_headers("some-id-token")
+        )
+        assert response.status_code == 200
+
+    @pytest.mark.parametrize("amr", [None, [], ["pwd"], ["pwd", "kba"]])
+    def test_a_password_only_sign_in_is_refused_with_the_reason(
+        self,
+        operator_client: TestClient,
+        operator_db: Session,
+        keycloak_configured: None,
+        monkeypatch: pytest.MonkeyPatch,
+        amr: list[str] | None,
+    ) -> None:
+        make_operator(operator_db, "staff@aequoros.com", role="operator_admin")
+        keycloak_verifier(monkeypatch, "staff@aequoros.com", amr)
+        response = operator_client.get(
+            "/operator/v1/operators", headers=operator_headers("some-id-token")
+        )
+        assert response.status_code == 401
+        assert "second factor" in response.text
+
+
 # -- /operator/v1/operators management ---------------------------------------------
 class TestOperatorManagement:
     def test_bootstrap_dev_session_creates_first_operator_on_empty_table(

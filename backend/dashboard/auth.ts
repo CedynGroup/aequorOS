@@ -24,6 +24,11 @@ import {
   guardedFetchFor,
 } from "./lib/outbound";
 import { requestOrigin, sessionRedirect } from "./lib/requestOrigin";
+import { providerEndSessionUrl } from "./lib/ssoLogout";
+import {
+  SSO_ORGANIZATION_COOKIE,
+  normalizeOrganizationId,
+} from "./lib/ssoOrganization";
 
 const apiOrigin = (
   process.env.NEXT_PUBLIC_RISK_API_BASE_URL ?? "http://localhost:8000"
@@ -133,14 +138,16 @@ interface SsoClientConfig {
   client_secret?: string | null;
 }
 
-// Module-level cache: at most one backend round-trip per minute per server
-// instance, and misses (backend down, SSO disabled) are cached too so a broken
-// backend can't add latency to every auth route.
-let ssoCache: { config: SsoClientConfig | null; fetchedAt: number } = {
-  config: null,
-  fetchedAt: 0,
-};
+// Module-level cache, one entry per organization (and one for "no organization
+// named", the single-connection deployment): at most one backend round-trip per
+// minute per server instance, and misses (backend down, SSO disabled) are cached
+// too so a broken backend can't add latency to every auth route.
+const ssoCache = new Map<
+  string,
+  { config: SsoClientConfig | null; fetchedAt: number }
+>();
 const SSO_CACHE_MS = 60_000;
+const SSO_CACHE_LIMIT = 500;
 
 /**
  * Refuse an SSO config whose issuer is not a routable public destination.
@@ -176,29 +183,71 @@ export async function vetSsoIssuer(
   }
 }
 
-async function fetchSsoConfig(): Promise<SsoClientConfig | null> {
+/**
+ * The OIDC client config of one organization's SSO connection, or of the single
+ * enabled connection when no organization is named.
+ */
+export async function fetchSsoConfig(
+  organizationId?: string | null,
+): Promise<SsoClientConfig | null> {
   const internalKey = process.env.SSO_INTERNAL_KEY;
   if (!internalKey) return null;
-  if (Date.now() - ssoCache.fetchedAt < SSO_CACHE_MS) return ssoCache.config;
+  const organization = normalizeOrganizationId(organizationId);
+  const key = organization ?? "";
+  const cached = ssoCache.get(key);
+  if (cached && Date.now() - cached.fetchedAt < SSO_CACHE_MS)
+    return cached.config;
+  let config: SsoClientConfig | null = null;
   try {
-    const res = await fetch(`${apiOrigin}/api/v1/auth/sso/client-config`, {
-      redirect: "error",
-      headers: { "X-Internal-Auth": internalKey },
-      cache: "no-store",
-      signal: AbortSignal.timeout(3000),
-    });
+    const query = organization
+      ? `?organization=${encodeURIComponent(organization)}`
+      : "";
+    const res = await fetch(
+      `${apiOrigin}/api/v1/auth/sso/client-config${query}`,
+      {
+        redirect: "error",
+        headers: { "X-Internal-Auth": internalKey },
+        cache: "no-store",
+        signal: AbortSignal.timeout(3000),
+      },
+    );
     // Vetted BEFORE it is cached, so the cache can only ever hold a permitted
     // issuer and the provider below is built from a checked value by construction.
-    ssoCache = {
-      config: await vetSsoIssuer(
-        res.ok ? ((await res.json()) as SsoClientConfig) : null,
-      ),
-      fetchedAt: Date.now(),
-    };
+    config = await vetSsoIssuer(
+      res.ok ? ((await res.json()) as SsoClientConfig) : null,
+    );
   } catch {
-    ssoCache = { config: null, fetchedAt: Date.now() };
+    config = null;
   }
-  return ssoCache.config;
+  if (ssoCache.size >= SSO_CACHE_LIMIT) ssoCache.clear();
+  ssoCache.set(key, { config, fetchedAt: Date.now() });
+  return config;
+}
+
+/**
+ * Where to send the browser to end the SSO provider's session (RP-initiated
+ * logout), or null when the sign-in was not SSO or the provider offers no
+ * end-session endpoint.
+ *
+ * Without this, signing out cleared only AequorOS's session: the provider's own
+ * session (Keycloak's, for up to its idle timeout) signed the next person at the
+ * same browser straight back in, with no password and no authenticator code.
+ *
+ * Discovery goes through the egress guard like every other server-side OIDC
+ * fetch. The end-session URL is not fetched here (the browser navigates to it),
+ * but it is named by the discovery document, so it is held to the same rule.
+ */
+export async function ssoEndSessionUrl(
+  idToken: string | undefined,
+  afterLogout: string,
+  organizationId?: string | null,
+): Promise<string | null> {
+  if (!idToken) return null;
+  return providerEndSessionUrl(
+    await fetchSsoConfig(organizationId),
+    idToken,
+    afterLogout,
+  );
 }
 
 /**
@@ -281,6 +330,7 @@ const baseConfig = {
         token.sub = String(claims.sub);
         token.name = claims.name ? String(claims.name) : token.name;
         token.email = claims.email ? String(claims.email) : token.email;
+        token.ssoIdToken = account.id_token;
         return token;
       }
       // Subsequent calls: hand back the current token while it is still valid,
@@ -353,7 +403,11 @@ const nextAuth = NextAuth(async (req) => {
   if (req?.nextUrl.pathname.startsWith("/api/auth")) {
     // fetchSsoConfig() has already put the issuer through the egress guard, so
     // reaching this line at all means the destination was permitted.
-    const sso = await fetchSsoConfig();
+    // The organization the login page chose (email domain or invitation link);
+    // without one, the deployment's single enabled connection.
+    const sso = await fetchSsoConfig(
+      req.cookies.get(SSO_ORGANIZATION_COOKIE)?.value,
+    );
     if (sso?.enabled && sso.issuer && sso.client_id && sso.client_secret) {
       providers.push({
         id: "sso",

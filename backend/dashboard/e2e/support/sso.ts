@@ -30,13 +30,19 @@ export const IDP_ACCOUNTS = {
 export const SESSION_COOKIE = "authjs.session-token";
 
 /**
- * Press the login page's SSO button and follow the redirect to the issuer.
+ * Enter a work email, press the login page's SSO button and follow the
+ * redirect to the issuer. The email's domain chooses the organization whose
+ * identity provider signs the person in (`POST /api/auth/sso-organization`).
  *
  * Resolves once the IdP's credential form is on screen, so a caller can take
  * evidence of the hand-off before authenticating.
  */
-export async function beginSsoSignIn(page: Page): Promise<void> {
+export async function beginSsoSignIn(
+  page: Page,
+  workEmail: string = IDP_ACCOUNTS.analyst,
+): Promise<void> {
   await page.goto("/login");
+  await page.getByLabel("Email", { exact: true }).fill(workEmail);
   await page.getByRole("button", { name: /sign in with sso/i }).click();
   await page.waitForURL((url) => url.origin === E2E_IDP_ORIGIN);
   await expect(
@@ -59,7 +65,7 @@ export async function authenticateAtIssuer(
  * The whole round trip for a provisioned officer: ends signed in on the shell.
  */
 export async function signInWithSso(page: Page, email: string): Promise<void> {
-  await beginSsoSignIn(page);
+  await beginSsoSignIn(page, email);
   await authenticateAtIssuer(page, email);
   await expect(page.locator('header button[aria-haspopup="menu"]')).toBeVisible(
     { timeout: 30_000 },

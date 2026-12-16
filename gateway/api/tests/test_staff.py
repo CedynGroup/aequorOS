@@ -534,3 +534,14 @@ def test_naming_the_gateways_own_issuer_keeps_its_provider() -> None:
         base_url="https://gateway.example", oidc_issuer="https://login.bog.example"
     )
     assert not federated.uses_builtin_idp
+
+
+def test_the_sign_in_pages_carry_the_aequoros_mark_as_their_favicon(harness: Harness) -> None:
+    _, challenge = pkce()
+    page = harness.client.get("/idp/authorize", params=authorize_params(challenge))
+    assert '<link rel="icon" href="icon.svg"' in page.text
+    assert "img-src 'self'" in page.headers["content-security-policy"]
+    icon = harness.client.get("/idp/icon.svg")
+    assert icon.status_code == 200
+    assert icon.headers["content-type"].startswith("image/svg+xml")
+    assert 'fill="#4FC3F7"' in icon.text

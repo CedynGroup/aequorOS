@@ -88,7 +88,8 @@ class Settings(BaseSettings):
     idp_redirect_prefixes: str = "http://localhost:3100/,http://127.0.0.1:3100/"
     idp_max_failed_attempts: int = 5
     idp_lockout_minutes: int = 15
-    # Only ``local`` and ``test`` honour False here; see ``requires_mfa``.
+    # Applies to every provider, built-in or federated. Only ``local`` and ``test``
+    # honour False here; see ``requires_mfa``.
     idp_mfa_required: bool = True
     group_roles: dict[str, str] = Field(default_factory=lambda: dict(DEFAULT_GROUP_ROLES))
     due_business_days: dict[str, int] = Field(
@@ -120,7 +121,11 @@ class Settings(BaseSettings):
 
     @property
     def requires_mfa(self) -> bool:
-        """The gateway's own provider demands an authenticator code at every sign-in.
+        """Every staff ID token must show a second factor in ``amr``.
+
+        The gateway's own provider demands an authenticator code at every sign-in; a
+        federated provider (Keycloak) must report ``mfa``, or ``pwd`` with ``otp``, ``hwk`` or
+        ``swk``.
 
         Outside ``local`` and ``test`` this holds whatever the configuration says.
         """

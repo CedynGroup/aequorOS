@@ -32,5 +32,11 @@ declare module "next-auth/jwt" {
     authorizationVersion?: number;
     /** Set when a silent token refresh failed — the UI should force re-login. */
     error?: "RefreshTokenError";
+    /**
+     * The identity provider's ID token from an SSO sign-in. Server-side only (the
+     * session callback never copies it): it is the `id_token_hint` that lets
+     * sign-out end the provider's session too.
+     */
+    ssoIdToken?: string;
   }
 }

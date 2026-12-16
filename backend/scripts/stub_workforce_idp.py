@@ -175,6 +175,9 @@ async def token(request: Request) -> JSONResponse:
         "sub": hashlib.sha256(record["email"].encode()).hexdigest()[:16],
         "email": record["email"],
         "email_verified": True,
+        # A test double for a provider that enforces a second factor; the operator
+        # API refuses a non-Google sign-in whose amr has none.
+        "amr": ["pwd", "otp"],
         "iat": now,
         "exp": now + 3600,
     }

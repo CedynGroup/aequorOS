@@ -49,6 +49,10 @@ ROLE_LABELS: dict[Role, str] = {
     "auditor": "Auditor",
 }
 CLOCK_SKEW = timedelta(seconds=60)
+# RFC 8176 possession factors that count beside a password ("pwd"): "otp" from
+# Keycloak's authenticator step, and hardware or software keys from providers that
+# report the key itself. The gateway's own provider reports "mfa" outright.
+SECOND_FACTOR_METHODS: frozenset[str] = frozenset({"otp", "hwk", "swk"})
 
 
 def short_name(name: str, given: str | None, family: str | None) -> str:
@@ -225,6 +229,25 @@ def _str_list(claims: Mapping[str, JsonValue], name: str) -> tuple[str, ...]:
     return ()
 
 
+def has_second_factor(amr: tuple[str, ...]) -> bool:
+    """An explicit ``mfa``, or a password together with a possession factor.
+
+    A single method such as ``otp`` or ``hwk`` alone is one factor, not two.
+    """
+    return "mfa" in amr or ("pwd" in amr and not SECOND_FACTOR_METHODS.isdisjoint(amr))
+
+
+def _group_name(raw: str) -> str:
+    """Keycloak can send a top-level group as its path (``/srg-supervisors``).
+
+    Only a top-level path is shortened: ``/bog/srg-supervisors`` names a different group
+    and stays unmapped rather than borrowing a role.
+    """
+    if raw.startswith("/") and "/" not in raw[1:]:
+        return raw[1:]
+    return raw
+
+
 def validate_id_token(
     token: str, *, settings: Settings, now: datetime, resolver: StaffKeyResolver
 ) -> IdTokenIdentity:
@@ -270,8 +293,8 @@ def validate_id_token(
         given_name=_str_claim(claims, "given_name"),
         family_name=_str_claim(claims, "family_name"),
         email=_str_claim(claims, "email") or "",
-        groups=_str_list(claims, "groups"),
-        mfa="mfa" in _str_list(claims, "amr"),
+        groups=tuple(_group_name(group) for group in _str_list(claims, "groups")),
+        mfa=has_second_factor(_str_list(claims, "amr")),
         expires_at=datetime.fromtimestamp(exp, UTC),
     )
 
@@ -401,7 +424,8 @@ def authenticate_staff(request: Request) -> StaffPrincipal:
     identity = validate_id_token(
         token, settings=ctx.settings, now=ctx.clock.now(), resolver=staff_resolver(request)
     )
-    if ctx.settings.uses_builtin_idp and ctx.settings.requires_mfa and not identity.mfa:
+    # Every provider, the gateway's own or a federated one, must show a second factor.
+    if ctx.settings.requires_mfa and not identity.mfa:
         raise ApiError("unauthenticated", "Sign in again with your authenticator code.")
     with ctx.db.session() as session:
         if ctx.settings.uses_builtin_idp:
