@@ -17,6 +17,7 @@ from dataclasses import dataclass
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import Engine, func, select, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password
@@ -258,14 +259,20 @@ def test_routing_checks_hold_one_lock_across_organizations_until_commit(
 ) -> None:
     """Two organizations saving at once cannot both pass the overlap check.
 
-    The first save's lock is held until its transaction ends; a second session cannot
-    take it meanwhile, so it re-checks only after the first save's routing keys are
-    committed and visible.
+    The first save's lock is held until its transaction ends: a second save waits
+    (here, gives up after a short lock timeout) and proceeds only once the first save's
+    routing keys are committed and visible. Both sides take the lock through the
+    application's own statement, so the test schema's advisory-lock namespace applies
+    to each alike.
     """
-    lock_key = sso_config._ROUTING_LOCK_KEY  # pyright: ignore[reportPrivateUsage]
+    serialize = sso_config._serialize_routing_changes  # pyright: ignore[reportPrivateUsage]
     with Session(roles.api) as first, Session(roles.api) as second:
-        sso_config._serialize_routing_changes(first)  # pyright: ignore[reportPrivateUsage]
-        assert not second.scalar(select(func.pg_try_advisory_xact_lock(lock_key)))
+        serialize(first)
+        _ = second.execute(text("SET LOCAL lock_timeout = '200ms'"))
+        with pytest.raises(OperationalError, match="lock timeout"):
+            serialize(second)
+        second.rollback()
         first.rollback()
-        assert second.scalar(select(func.pg_try_advisory_xact_lock(lock_key)))
+        _ = second.execute(text("SET LOCAL lock_timeout = '200ms'"))
+        serialize(second)
         second.rollback()
