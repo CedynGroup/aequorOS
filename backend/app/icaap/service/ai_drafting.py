@@ -40,7 +40,6 @@ from app.core.config import get_settings
 from app.core.ids import new_uuid7
 from app.db.base import utc_now
 from app.icaap.domain import ai_convert
-from app.icaap.domain.blocks import BLOCK_CATALOGUE
 from app.icaap.domain.frameworks.schema import SectionDef
 from app.icaap.models.ai import IcaapAiSuggestion, IcaapAiSuggestionDecision
 from app.icaap.models.workspace import IcaapBlockBinding, IcaapCycle, IcaapSection
@@ -778,10 +777,6 @@ def _display_name(db: Session, user_id: UUID | None) -> str | None:
 
 def _aware(value: datetime) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=UTC)
-
-
-def block_titles() -> Mapping[str, str]:
-    return {block_type: spec.title for block_type, spec in BLOCK_CATALOGUE.items()}
 
 
 def paragraph_indexes(rows: Sequence[Any]) -> list[int]:  # pragma: no cover - typing helper

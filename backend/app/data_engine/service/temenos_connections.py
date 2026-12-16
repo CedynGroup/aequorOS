@@ -29,7 +29,7 @@ from sqlalchemy import select
 
 import app.data_engine.adapters.temenos_t24  # noqa: F401 - registers the T24 adapter
 from app.core.authorization import Module, Permission, Sensitivity
-from app.core.outbound import OutboundTargetBlocked, check_url
+from app.core.outbound import check_url
 from app.data_engine.adapters.temenos_t24.auth import (
     SimulatedSessionProvider,
     TemenosCredentials,
@@ -119,18 +119,6 @@ def guard_endpoint(endpoint: str) -> None:
     :func:`app.core.outbound.redirect_guard` for the REST modes.
     """
     check_url(endpoint, allowed_schemes=TEMENOS_ENDPOINT_SCHEMES, field="endpoint")
-
-
-def _guard_endpoint_or_400(endpoint: str) -> None:
-    try:
-        guard_endpoint(endpoint)
-    except OutboundTargetBlocked as exc:
-        logger.warning(
-            "temenos connection blocked by the egress guard (%s): %s",
-            exc.reason,
-            exc.internal_detail,
-        )
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=exc.message) from exc
 
 
 # --- Reads -----------------------------------------------------------------

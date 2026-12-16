@@ -50,7 +50,6 @@ from app.seed.staff import sign_in
 
 TODAY = datetime(2026, 11, 21, 16, 40, tzinfo=UTC)
 OCT = date(2026, 10, 31)
-INBOX_WINDOW = datetime(2026, 11, 20, 10, 0, tzinfo=UTC)
 OCT_CODES = (
     "BSD2",
     "BSD3A",

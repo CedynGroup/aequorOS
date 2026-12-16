@@ -282,23 +282,3 @@ class ExtractionSpec(BaseModel):
         return tuple(
             t for t in self.tables if t.record_kind == "reference" or t.record_kind in wanted
         )
-
-
-def parse_connection_config(options: dict[str, Any]) -> ConnectionConfig:
-    """Parse the ``connection`` block out of ``AdapterConfig.options``."""
-    raw = options.get("connection")
-    if not isinstance(raw, dict):
-        msg = "AdapterConfig.options must carry a 'connection' object for database-direct."
-        raise ValueError(msg)
-    return ConnectionConfig.model_validate(raw)
-
-
-def parse_extraction_spec(options: dict[str, Any]) -> ExtractionSpec:
-    """Parse the ``extraction`` block out of ``AdapterConfig.options``."""
-    raw = options.get("extraction")
-    if raw is None:
-        return ExtractionSpec()
-    if not isinstance(raw, dict):
-        msg = "AdapterConfig.options 'extraction' must be an object when present."
-        raise ValueError(msg)
-    return ExtractionSpec.model_validate(raw)

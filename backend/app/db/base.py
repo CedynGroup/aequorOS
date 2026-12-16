@@ -61,9 +61,6 @@ class UuidV7PrimaryKeyMixin:
     )
 
 
-UuidPrimaryKeyMixin = UuidV4PrimaryKeyMixin
-
-
 class TimestampMixin:
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

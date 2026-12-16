@@ -188,7 +188,7 @@ export default function DeterminationsPage() {
     <div>
       <PageHeader
         title="Research Desk"
-        sub="Weekly rates workflow: capture stages a draft for the Analyst → review & adjustments → submit → Supervisor approve → publish. Track 2 methodology changes live under Methodology."
+        subtitle="Weekly rates workflow: capture stages a draft for the Analyst → review & adjustments → submit → Supervisor approve → publish. Track 2 methodology changes live under Methodology."
         action={
           <Button icon={<Plus size={15} />} onClick={() => setCreating((v) => !v)}>
             New determination
@@ -321,7 +321,7 @@ export default function DeterminationsPage() {
         {queue.data && queueRows.length === 0 && (
           <EmptyState
             title={filtersActive ? 'No determinations match these filters' : 'No determinations yet'}
-            hint={
+            description={
               filtersActive
                 ? 'Clear the status / COB filters to see the full queue.'
                 : 'Open a draft for a COB date to start the weekly Track-1 run. It needs an approved methodology and captured observations.'

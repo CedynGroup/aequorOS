@@ -28,7 +28,7 @@ import {
   useSdiCapitalChecks,
   useSdiCapitalAssurance,
   useSdiCapitalSummary,
-  useSdiLoanClassification,
+  useLoanClassification,
   type CapitalCheck,
   type LoanGradeBucket,
   type RiskWeightBand,
@@ -93,7 +93,7 @@ export default function SdiCapitalView({
   // does not imply it, so the panel is fetched only on the exact Credit sentence
   // and otherwise explains the requirement instead of showing a 403.
   const creditAggregated = moduleScope.creditAggregatedView === true;
-  const classification = useSdiLoanClassification(
+  const classification = useLoanClassification(
     creditAggregated ? bankId : undefined,
   );
   // One authority sentence, reused verbatim so the KPI hints and the denied

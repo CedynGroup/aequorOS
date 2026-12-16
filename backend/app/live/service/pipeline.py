@@ -58,7 +58,6 @@ from app.services.audit import record_event
 
 REFRESH_EVENT = "bank_data.refreshed"
 OFFICIAL_EVENT = "official_run.completed"
-FORECAST_MODULE = "forecast"
 
 #: Stamped INTO the live metrics payload — not only beside it — whenever the
 #: book behind a live figure fails the balance-sheet identity. ``pipeline_state``
@@ -82,6 +81,7 @@ _CHEAP_MODULES: tuple[tuple[str, _ComputeLive], ...] = (
     ("credit", regulatory_credit.compute_live),
     ("forecast", regulatory_forecasting.compute_live),
 )
+
 
 def _scoped_modules(db: Session, bank: Bank) -> tuple[tuple[str, _ComputeLive], ...]:
     """The cheap-tier modules the tenant's institution type is entitled to run.
@@ -733,21 +733,6 @@ def _as_of_from_payload(job: Job) -> date:
     if not raw:
         raise PipelineError("Job payload is missing as_of_date.")
     return date.fromisoformat(str(raw))
-
-
-def _get_period(
-    session: Session, ctx: TenantContext, bank: Bank, period_id: UUID
-) -> BankReportingPeriod:
-    period = session.scalar(
-        select(BankReportingPeriod).where(
-            BankReportingPeriod.id == period_id,
-            BankReportingPeriod.organization_id == ctx.organization_id,
-            BankReportingPeriod.bank_id == bank.id,
-        )
-    )
-    if period is None:  # pragma: no cover - derivation just created it
-        raise PipelineError("Reporting period vanished after derivation.")
-    return period
 
 
 def _find_period(

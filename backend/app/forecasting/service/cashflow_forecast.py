@@ -19,7 +19,6 @@ runtime degrades to a 503 rather than taking the service down.
 from __future__ import annotations
 
 import datetime
-import math
 import threading
 from decimal import Decimal
 from pathlib import Path
@@ -57,9 +56,6 @@ if TYPE_CHECKING:
 
 ML_UNAVAILABLE_DETAIL = "Cash flow forecasting service is unavailable."
 
-CONFIDENCE_Z = 1.96
-BAND_WIDENING_BASE_DAYS = 7.0
-BAND_WIDENING_CAP = 2.5
 SIMULATION_PATHS = 1_000
 _ASSET_TYPES = frozenset({"LOAN", "SECURITY_HOLDING", "CASH", "INTERBANK_PLACEMENT", "OTHER_ASSET"})
 _LIABILITY_TYPES = frozenset({"DEPOSIT", "INTERBANK_BORROWING", "OTHER_LIABILITY"})
@@ -118,12 +114,6 @@ def _ml_model_or_503() -> ModuleType:
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=ML_UNAVAILABLE_DETAIL,
         ) from exc
-
-
-def _band_half_width(day: int, residual_std: float) -> float:
-    """+/-1.96 sigma, widening by sqrt(day/7) clamped to [1.0, 2.5]."""
-    widening = min(max(math.sqrt(day / BAND_WIDENING_BASE_DAYS), 1.0), BAND_WIDENING_CAP)
-    return CONFIDENCE_Z * residual_std * widening
 
 
 class ForecastService:

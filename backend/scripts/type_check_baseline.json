@@ -666,8 +666,7 @@
   "reportAny": 20,
   "reportUnknownArgumentType": 1,
   "reportUnknownMemberType": 1,
-  "reportUnknownVariableType": 1,
-  "reportUnusedFunction": 1
+  "reportUnknownVariableType": 1
  },
  "app.forecasting.service.regulatory_forecasting": {
   "reportAny": 78,
@@ -743,8 +742,7 @@
   "reportUnknownVariableType": 2
  },
  "app.live.service.pipeline": {
-  "reportAny": 2,
-  "reportUnusedFunction": 1
+  "reportAny": 2
  },
  "app.ml.behavioral.config": {
   "reportMissingTypeArgument": 1,
@@ -887,9 +885,6 @@
  "app.models.market_desk_curves": {
   "reportAny": 1
  },
- "app.models.notification": {
-  "reportAny": 1
- },
  "app.models.operator": {
   "reportAny": 4
  },
@@ -1009,8 +1004,7 @@
   "reportAny": 4
  },
  "app.services.analysis_workbench": {
-  "reportAny": 3,
-  "reportPrivateUsage": 1
+  "reportAny": 3
  },
  "app.services.assessments": {
   "reportMissingParameterType": 1,
@@ -1196,8 +1190,7 @@
   "reportAny": 14
  },
  "app.services.capital_plan": {
-  "reportAny": 13,
-  "reportPrivateUsage": 2
+  "reportAny": 13
  },
  "app.services.cases": {
   "reportAny": 10,
@@ -1208,8 +1201,7 @@
   "reportUnnecessaryIsInstance": 2
  },
  "app.services.cashflow_window": {
-  "reportAny": 3,
-  "reportPrivateUsage": 1
+  "reportAny": 3
  },
  "app.services.credit_concentration": {
   "reportAny": 16,
@@ -1580,8 +1572,7 @@
   "reportUnknownMemberType": 4
  },
  "app.services.liquidity_cfp": {
-  "reportAny": 5,
-  "reportPrivateUsage": 2
+  "reportAny": 5
  },
  "app.services.liquidity_ewi": {
   "reportAny": 20,
@@ -1775,7 +1766,7 @@
   "reportAny": 27
  },
  "app.services.regulatory_reporting.bog_forms.linemaps._common": {
-  "reportAny": 5
+  "reportAny": 4
  },
  "app.services.regulatory_reporting.bog_forms.linemaps.bsd1": {
   "reportAny": 5
@@ -1814,8 +1805,7 @@
  "app.services.regulatory_reporting.bog_forms.render_pdf": {
   "reportAny": 51,
   "reportPrivateUsage": 3,
-  "reportUnnecessaryIsInstance": 1,
-  "reportUnusedFunction": 1
+  "reportUnnecessaryIsInstance": 1
  },
  "app.services.regulatory_reporting.bog_forms.sources": {
   "reportAny": 59,
@@ -1888,7 +1878,7 @@
   "reportUnknownArgumentType": 3,
   "reportUnknownMemberType": 3,
   "reportUnknownVariableType": 2,
-  "reportUnusedFunction": 4
+  "reportUnusedFunction": 2
  },
  "app.services.regulatory_reporting.bog_forms.sources_ext.bsd8": {
   "reportAny": 13,
@@ -1925,7 +1915,7 @@
   "reportAny": 9
  },
  "app.services.regulatory_reporting.eligibility": {
-  "reportAny": 8,
+  "reportAny": 6,
   "reportUnknownMemberType": 1,
   "reportUnknownVariableType": 2
  },
@@ -1952,7 +1942,7 @@
   "reportAny": 24
  },
  "app.services.regulatory_reporting.exports.xlsx": {
-  "reportAny": 41
+  "reportAny": 37
  },
  "app.services.regulatory_reporting.family_access": {
   "reportAny": 8
@@ -2015,7 +2005,7 @@
   "reportUnknownVariableType": 12
  },
  "app.services.regulatory_reporting.workflow": {
-  "reportAny": 22
+  "reportAny": 7
  },
  "app.services.reverse_stress": {
   "reportAny": 1
@@ -2066,14 +2056,13 @@
  },
  "app.services.temenos_connections": {
   "reportAny": 2,
-  "reportUnusedFunction": 1,
   "reportUnusedImport": 1
  },
  "app.services.temenos_jobs": {
   "reportAny": 2
  },
  "app.services.window_analytics": {
-  "reportPrivateUsage": 4
+  "reportPrivateUsage": 3
  },
  "app.services.withdrawal_impact": {
   "reportAny": 11,

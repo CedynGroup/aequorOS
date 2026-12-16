@@ -145,11 +145,6 @@ def month_start(day: date) -> date:
     return day.replace(day=1)
 
 
-def prior_month_end(day: date) -> date:
-    """The last day of the calendar month before ``day``'s."""
-    return month_start(day) - timedelta(days=1)
-
-
 # ---------------------------------------------------------------------------
 # the chart-of-accounts → official-item mapping
 # ---------------------------------------------------------------------------
@@ -186,9 +181,6 @@ class CoaMapping:
         codes = [code for code, rule in self.codes.items() if rule.item == item]
         prefixes = [prefix for prefix, rule in self.prefixes if rule.item == item]
         return codes, prefixes
-
-
-EMPTY_MAPPING = CoaMapping({}, ())
 
 
 def mapping_rule(row: Mapping[str, Any]) -> MappingRule | None:

@@ -167,7 +167,6 @@ _OBS_CATEGORY_ROWS = {
     "letter_of_credit": "16",
     "guarantee": "17",
 }
-_TOP_DEPOSITORS = 10
 
 # --- LMTD Table 1: BOG Prudential Ratios (tool (a); built 2026-08-07) ------
 #

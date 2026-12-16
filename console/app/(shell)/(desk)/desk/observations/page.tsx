@@ -288,7 +288,7 @@ function ObservationsInner() {
     <div>
       <PageHeader
         title="Observations"
-        sub="Every raw data point the desk holds — parser-written from captures or manually entered. Corrections supersede append-only."
+        subtitle="Every raw data point the desk holds — parser-written from captures or manually entered. Corrections supersede append-only."
         action={
           <Button
             icon={<PenLine size={15} />}
@@ -469,7 +469,7 @@ function ObservationsInner() {
         {!error && data && rows.length === 0 && (
           <EmptyState
             title="No observations match"
-            hint="Adjust the filters, or record the first data point with Manual entry — the desk holds nothing it did not capture or enter."
+            description="Adjust the filters, or record the first data point with Manual entry — the desk holds nothing it did not capture or enter."
           />
         )}
         {!error && data && rows.length > 0 && (

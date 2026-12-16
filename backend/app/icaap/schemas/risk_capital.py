@@ -73,7 +73,6 @@ type IcaapAddonStatus = Literal["draft", "active", "superseded", "withdrawn"]
 type IcaapConsistencyStatus = Literal["consistent", "inconsistent", "not_comparable", "both_absent"]
 
 _KEY = r"^[a-z][a-z0-9_]{1,79}$"
-_COMPARISON_KEY = r"^[a-z0-9_:]{1,120}$"
 
 
 # --- shared ----------------------------------------------------------------
@@ -402,10 +401,6 @@ class IcaapTriggerEvaluationRead(ClosedModel):
 
 
 # --- Pillar 2 --------------------------------------------------------------
-
-
-class IcaapPillar2ParameterUseRead(IcaapParameterUseRead):
-    pass
 
 
 class IcaapPillar2ItemRead(ClosedModel):

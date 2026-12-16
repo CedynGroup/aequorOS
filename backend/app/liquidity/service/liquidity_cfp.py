@@ -46,11 +46,10 @@ from app.liquidity.schemas.liquidity_cfp import (
     EwiEvaluationRead,
 )
 from app.liquidity.service.liquidity_ewi import (
-    _get_period_or_404,  # noqa: PLC2701
     escalation_state,
     evaluate_ewis,
 )
-from app.live.public import current_fact_period_or_409
+from app.live.public import current_fact_period_or_409, get_period_or_404
 from app.models import CfpActivationEvent, ContingencyFundingPlan
 from app.notifications.public import notifications
 from app.policy.public import regulator_short
@@ -152,7 +151,7 @@ def ewi_dashboard(
     period = (
         current_fact_period_or_409(db, ctx, bank, "liquidity")
         if reporting_period_id is None
-        else _get_period_or_404(db, ctx, bank, reporting_period_id)
+        else get_period_or_404(db, ctx, bank, reporting_period_id)
     )
     evaluations = evaluate_ewis(db, ctx, bank, period)
     approved = _approved_plan(db, ctx, bank)
@@ -373,7 +372,7 @@ def _record_transition(  # noqa: PLR0913 - the ¶74 event carries its full evide
     *,
     event_type: str,
 ) -> CfpEventRead:
-    period = _get_period_or_404(db, ctx, bank, payload.reporting_period_id)
+    period = get_period_or_404(db, ctx, bank, payload.reporting_period_id)
     evaluations = evaluate_ewis(db, ctx, bank, period)
     overdue = _approval_overdue(plan)
     regulator = regulator_short(db, bank)

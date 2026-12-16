@@ -364,7 +364,7 @@ export default function SourcesPage() {
     <div>
       <PageHeader
         title="Sources"
-        sub="Tier-1 Ghana sources: HTML scrape, templated PDF/XLSX parse, and one real API — every one with a manual-entry fallback, because layouts drift and BoG blocks automation. Open any capture for field-level source review."
+        subtitle="Tier-1 Ghana sources: HTML scrape, templated PDF/XLSX parse, and one real API — every one with a manual-entry fallback, because layouts drift and BoG blocks automation. Open any capture for field-level source review."
       />
 
       {/* ------------------------------------------------ registry cards.
@@ -435,7 +435,7 @@ export default function SourcesPage() {
         {data && data.captures.length === 0 && (
           <EmptyState
             title="No captures yet"
-            hint="Raw source documents (BoG pages, auction PDFs, GFIM workbooks) appear here once the ingestion tooling captures them. Until then, the manual-entry fallback is the way data enters."
+            description="Raw source documents (BoG pages, auction PDFs, GFIM workbooks) appear here once the ingestion tooling captures them. Until then, the manual-entry fallback is the way data enters."
           />
         )}
         {data && data.captures.length > 0 && (

@@ -46,11 +46,10 @@ from app.identity import public as scoped_authorization
 from app.identity.public import Bank, get_bank_or_404
 from app.liquidity.service.liquidity_cfp import get_cfp
 from app.liquidity.service.liquidity_ewi import (
-    _get_period_or_404,  # noqa: PLC2701
     escalation_state,
     evaluate_ewis,
 )
-from app.live.public import RegulatoryMetricResult, RegulatoryRun
+from app.live.public import RegulatoryMetricResult, RegulatoryRun, get_period_or_404
 from app.models import CapitalPlan, IlaapSnapshot
 from app.policy.domain import PolicyUnresolvedError
 from app.policy.public import (
@@ -407,7 +406,7 @@ def _projection(
     runs = _forecast_runs(db, ctx, bank)
     if not runs:
         return None
-    period = _get_period_or_404(db, ctx, bank, runs[0].reporting_period_id)
+    period = get_period_or_404(db, ctx, bank, runs[0].reporting_period_id)
     as_of = period.period_end
     # The Basel CET1 / Tier 1 minima exist only under the bank (CRD) regime; an
     # SDI's s.29 solvency test has no sub-tier floor, so none is shown.
@@ -713,7 +712,7 @@ def refresh_ilaap(
 ) -> IlaapSnapshotRead:
     """Mint the quarterly ILAAP component from stored liquidity state."""
     bank = get_bank_or_404(db, ctx, bank_id)
-    period = _get_period_or_404(db, ctx, bank, payload.reporting_period_id)
+    period = get_period_or_404(db, ctx, bank, payload.reporting_period_id)
     baseline = db.scalar(
         select(RegulatoryRun)
         .where(

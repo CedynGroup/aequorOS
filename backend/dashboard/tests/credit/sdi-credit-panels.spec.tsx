@@ -8,7 +8,7 @@
  * asking for a figure this reader may not read — and it must not fetch at all,
  * because a refetch on re-render would 403 behind an otherwise calm panel.
  *
- * `useSdiLoanClassification` is the boundary here, so it is the only mock: the
+ * `useLoanClassification` is the boundary here, so it is the only mock: the
  * component's own behavior under each capability shape is what is asserted.
  */
 import "@testing-library/jest-dom/vitest";
@@ -69,7 +69,7 @@ vi.mock("../../components/basel/sdiHooks", () => ({
   }),
   useSdiCapitalChecks: () => ({ isLoading: false, data: { checks: [] } }),
   useSdiCapitalAssurance: () => ({ data: { history: [] } }),
-  useSdiLoanClassification: (bankId: string | undefined) => {
+  useLoanClassification: (bankId: string | undefined) => {
     classificationCalls.push(bankId);
     return {
       isLoading: false,

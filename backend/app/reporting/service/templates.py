@@ -2259,21 +2259,6 @@ _STRESS_PACK_TEMPLATE = ReturnTemplate(
 # inferred, and generation refuses with error_code "template_pending".
 # ---------------------------------------------------------------------------
 
-_BSD_MONTHLY_TEMPLATE = ReturnTemplate(
-    template_id="bog-bsd-monthly-pending",
-    return_code="BSD-MONTHLY",
-    title="Monthly BSD Prudential Pack (Balance Sheet + P&L)",
-    fidelity="REPRESENTATIVE",
-    source_citation=(
-        "BoG monthly BSD prudential returns — official layout not yet obtained; "
-        "the form is acquired, never inferred (validation register)"
-    ),
-    sections=(),
-    notes=(
-        "Registered so the monthly obligation appears in the compliance calendar; "
-        "generation is gated until the official BoG form is registered.",
-    ),
-)
 
 _LAS_QUARTERLY_TEMPLATE = ReturnTemplate(
     template_id="bog-las-quarterly-pending",

@@ -313,9 +313,6 @@ export function useLoanClassification(bankId: string | undefined) {
   });
 }
 
-/** @deprecated Use the institution-neutral loan-classification endpoint. */
-export const useSdiLoanClassification = useLoanClassification;
-
 export function useSdiLiquidityPosition(bankId: string | undefined) {
   const scope = useQueryAuthorityScope();
   return useQuery({

@@ -83,7 +83,3 @@ def get_adapter_class(source_system: str) -> type[SourceAdapter]:
     except KeyError as exc:
         msg = f"No adapter registered for source system {source_system!r}."
         raise LookupError(msg) from exc
-
-
-def registered_source_systems() -> tuple[str, ...]:
-    return tuple(sorted(_REGISTRY))
