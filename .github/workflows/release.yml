@@ -63,7 +63,7 @@ jobs:
 
       - name: Configure AWS credentials for public ECR pulls
         if: vars.AWS_ECR_PULL_ROLE_ARN != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: ${{ vars.AWS_ECR_PULL_ROLE_ARN }}
           aws-region: us-east-1
