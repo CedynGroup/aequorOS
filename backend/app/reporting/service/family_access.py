@@ -651,22 +651,6 @@ def near_miss_detail(bank: Bank, near_miss: tuple[str, str]) -> str:
     )
 
 
-def chain_decision_allowed(  # noqa: PLR0913 - the complete decision tuple is explicit
-    db: Session,
-    ctx: TenantContext,
-    bank: Bank,
-    package: RegulatoryPackage,
-    permission: Permission,
-    *,
-    surface: str,
-    conditions: tuple[ConditionCheck, ...] = (),
-) -> bool:
-    """The boolean half of :func:`chain_decision_verdict`."""
-    return chain_decision_verdict(
-        db, ctx, bank, package, permission, surface=surface, conditions=conditions
-    ).allowed
-
-
 #: Formal signing requires the fixed REG/restricted SIGN_OFF binding for every
 #: slot. Source READ remains an independent family-specific gate. Checkers
 #: additionally need APPROVE; signer-only is not checker approval (D8).

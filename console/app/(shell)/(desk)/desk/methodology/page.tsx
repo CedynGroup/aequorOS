@@ -196,7 +196,7 @@ export default function MethodologyPage() {
     <div>
       <PageHeader
         title="Methodology register"
-        sub="Track 2: versioned parameters under dual control. The weekly run READS from this register; changing it is a rare, documented, effective-dated event — never something done in passing during a publish."
+        subtitle="Track 2: versioned parameters under dual control. The weekly run READS from this register; changing it is a rare, documented, effective-dated event — never something done in passing during a publish."
         action={
           <Button
             icon={<Plus size={15} />}
@@ -224,7 +224,7 @@ export default function MethodologyPage() {
         <SectionCard title="No methodologies registered">
           <EmptyState
             title="No methodologies registered"
-            hint="Seed the default AEQ-GHS-CURVES v1 draft, or register a new code. Seeding only creates the DRAFT — a second operator must approve it (Track 2) before any determination can run."
+            description="Seed the default AEQ-GHS-CURVES v1 draft, or register a new code. Seeding only creates the DRAFT — a second operator must approve it (Track 2) before any determination can run."
             action={
               <Button loading={seed.loading} onClick={() => void seed.mutate()}>
                 Seed default methodology (v1 draft)

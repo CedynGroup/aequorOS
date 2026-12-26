@@ -2382,7 +2382,6 @@ class PackageAccess:
     examiner: bool = False
 
 
-_PACKAGE_DETAIL = "This return requires an active scoped binding for the institution."
 type _PackageGate = Literal["tenant", "mutation"]
 
 

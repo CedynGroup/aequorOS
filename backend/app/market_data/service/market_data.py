@@ -615,28 +615,6 @@ def list_fx_base_currencies(
 # ---------------------------------------------------------------------------
 
 
-def list_curve_currencies(
-    db: Session,
-    organization_id: str,
-    bank_id: str,
-    as_of: date,
-) -> list[str]:
-    """Currencies with at least one servable yield curve at ``as_of``."""
-    rows = db.scalars(
-        select(CanonicalYieldCurve.currency)
-        .where(
-            CanonicalYieldCurve.organization_id == organization_id,
-            CanonicalYieldCurve.bank_id == bank_id,
-            CanonicalYieldCurve.as_of_date <= as_of,
-            CanonicalYieldCurve.superseded_by.is_(None),
-            CanonicalYieldCurve.withdrawn_at.is_(None),
-            CanonicalYieldCurve.validation_status.in_(_INCLUDED_VALIDATION_STATUSES),
-        )
-        .distinct()
-    ).all()
-    return sorted(rows)
-
-
 def list_fx_pairs(
     db: Session,
     organization_id: str,

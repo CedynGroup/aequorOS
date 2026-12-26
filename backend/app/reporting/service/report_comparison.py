@@ -46,7 +46,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import TenantContext
 from app.identity.public import Bank, get_bank_or_404
 from app.liquidity.public import regulatory_liquidity
-from app.live.public import BankReportingPeriod, RegulatoryRun
+from app.live.public import BankReportingPeriod, RegulatoryRun, get_period_or_404
 from app.reporting.schemas.report_comparison import (
     ComparisonGroupRead,
     ComparisonLineRead,
@@ -637,23 +637,6 @@ def _get_run_or_404(
     return run
 
 
-def _get_period_or_404(
-    db: Session, ctx: TenantContext, bank: Bank, period_id: UUID
-) -> BankReportingPeriod:
-    period = db.scalar(
-        select(BankReportingPeriod).where(
-            BankReportingPeriod.id == period_id,
-            BankReportingPeriod.organization_id == ctx.organization_id,
-            BankReportingPeriod.bank_id == bank.id,
-        )
-    )
-    if period is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Reporting period not found."
-        )
-    return period
-
-
 def _succeeded_runs(  # noqa: PLR0913 - one read carries its full scoping
     db: Session,
     ctx: TenantContext,
@@ -712,7 +695,7 @@ def _resolve_version_mode(
                 "message": "Version comparison requires both runs in the same reporting period.",
             },
         )
-    period = _get_period_or_404(db, ctx, bank, left_run.reporting_period_id)
+    period = get_period_or_404(db, ctx, bank, left_run.reporting_period_id)
     left_chain = _succeeded_runs(db, ctx, bank, period.id, left_run.module, left_run.scenario_code)
     right_chain = (
         left_chain
@@ -727,8 +710,8 @@ def _resolve_version_mode(
 def _resolve_period_mode(
     db: Session, ctx: TenantContext, bank: Bank, req: ReportComparisonRequest
 ) -> tuple[ComparisonSideRead, ComparisonSideRead, RegulatoryRun, RegulatoryRun]:
-    left_period = _get_period_or_404(db, ctx, bank, req.left)
-    right_period = _get_period_or_404(db, ctx, bank, req.right)
+    left_period = get_period_or_404(db, ctx, bank, req.left)
+    right_period = get_period_or_404(db, ctx, bank, req.right)
     left_chain = _succeeded_runs(db, ctx, bank, left_period.id, req.module, req.scenario_code)
     right_chain = _succeeded_runs(db, ctx, bank, right_period.id, req.module, req.scenario_code)
     if not left_chain or not right_chain:

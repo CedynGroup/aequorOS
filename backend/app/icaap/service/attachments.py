@@ -27,9 +27,6 @@ from sqlalchemy.orm import Session
 from app.api.deps import IcaapAccess
 from app.data_engine.public import (
     ALLOWED_MEDIA,
-    DOCX_MEDIA_TYPE,
-    PDF_MEDIA_TYPE,
-    XLSX_MEDIA_TYPE,
     sniff_media_type,
 )
 from app.icaap.models.workspace import (
@@ -61,10 +58,6 @@ from app.storage.public import (
 # The sniffer moved to ``app/data_engine/service/document_uploads.py`` when the package
 # attachment plane (ICAAP P3) needed the identical decision: one implementation,
 # so a format refused here cannot be smuggled in through the package upload.
-# These names stay exported for this module's existing callers and tests.
-_PDF = PDF_MEDIA_TYPE
-_DOCX = DOCX_MEDIA_TYPE
-_XLSX = XLSX_MEDIA_TYPE
 _STORAGE_TIER = "outputs"
 
 

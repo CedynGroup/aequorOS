@@ -92,6 +92,7 @@ from app.live.public import (
     RegulatoryMetricResult,
     RegulatoryRun,
     RegulatoryValidation,
+    get_period_or_404,
 )
 from app.market_data.public import market_data, market_data_sources
 from app.policy.public import jurisdictions, regulatory_parameters
@@ -474,7 +475,7 @@ def run_standardised_framework(
     """Mint one immutable Standardised Framework run."""
     _require_actor(ctx)
     bank = get_bank_or_404(db, ctx, bank_id)
-    period = _get_period_or_404(db, ctx, bank, payload.reporting_period_id)
+    period = get_period_or_404(db, ctx, bank, payload.reporting_period_id)
     # Every immutable run is filing evidence, so the balance-sheet control
     # gates this mint exactly as it gates capital, liquidity and legacy IRRBB.
     # The 409 is raised BEFORE the run row exists — a refused mint leaves no
@@ -495,7 +496,7 @@ def get_standardised_framework(
 ) -> IrrbbSfRead:
     """The latest Standardised Framework result for one reporting period."""
     bank = resolved_bank or get_bank_or_404(db, ctx, bank_id)
-    period = _get_period_or_404(db, ctx, bank, reporting_period_id)
+    period = get_period_or_404(db, ctx, bank, reporting_period_id)
     run = latest_sf_run(db, ctx, bank, period)
     if run is None:
         raise HTTPException(
@@ -608,7 +609,7 @@ def get_standardised_framework_attempts(  # noqa: PLR0913 - the read names its f
     refusal.
     """
     bank = resolved_bank or get_bank_or_404(db, ctx, bank_id)
-    period = _get_period_or_404(db, ctx, bank, reporting_period_id)
+    period = get_period_or_404(db, ctx, bank, reporting_period_id)
     rows = list(
         db.scalars(
             select(RegulatoryRun)
@@ -2365,20 +2366,3 @@ def _require_actor(ctx: TenantContext) -> None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="X-User-Id header is required."
         )
-
-
-def _get_period_or_404(
-    db: Session, ctx: TenantContext, bank: Bank, reporting_period_id: UUID
-) -> BankReportingPeriod:
-    period = db.scalar(
-        select(BankReportingPeriod).where(
-            BankReportingPeriod.id == reporting_period_id,
-            BankReportingPeriod.organization_id == ctx.organization_id,
-            BankReportingPeriod.bank_id == bank.id,
-        )
-    )
-    if period is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Reporting period not found."
-        )
-    return period

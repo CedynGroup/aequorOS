@@ -110,6 +110,8 @@ from app.live.public import (
     current_fact_period_or_409,
     current_snapshot,
     findings_from_validations,
+    get_period_or_404,
+    list_periods_ascending,
     live_block,
     load_current_facts,
     regulatory_dashboard_batching,
@@ -374,7 +376,7 @@ def create_capital_run(
         sensitivity=Sensitivity.CONFIDENTIAL,
         surface="capital_run",
     )
-    period = _get_period_or_404(db, ctx, bank, payload.reporting_period_id)
+    period = get_period_or_404(db, ctx, bank, payload.reporting_period_id)
     # Audit 2026-08-22 D-3(b): this endpoint mints the same immutable runs as an
     # activation but never went through ``derive_facts``, so the balance-sheet
     # control had no say over CAR, CET1 or RWA reached this way.
@@ -401,7 +403,7 @@ def run_all_capital_scenarios(
         sensitivity=Sensitivity.CONFIDENTIAL,
         surface="capital_run",
     )
-    period = _get_period_or_404(db, ctx, bank, payload.reporting_period_id)
+    period = get_period_or_404(db, ctx, bank, payload.reporting_period_id)
     # See ``create_capital_run``: the 22-scenario batch is the same mint.
     filing_reconciliation.assert_filing_reconciled(
         db, ctx, bank, as_of=period.period_end, period_id=period.id, purpose="official_run"
@@ -418,11 +420,11 @@ def get_capital_dashboard(
     db: Session, ctx: TenantContext, bank_id: str, reporting_period_id: UUID | None = None
 ) -> CapitalDashboardRead:
     bank = get_bank_or_404(db, ctx, bank_id)
-    periods = _list_periods_ascending(db, ctx, bank)
+    periods = list_periods_ascending(db, ctx, bank)
     if reporting_period_id is None:
         period = current_fact_period_or_409(db, ctx, bank, MODULE_CAPITAL)
     else:
-        period = _get_period_or_404(db, ctx, bank, reporting_period_id)
+        period = get_period_or_404(db, ctx, bank, reporting_period_id)
 
     batch = _prefetch_dashboard_batch(db, ctx, bank, periods, extra_period=period)
     latest_run = batch.runs.get(period.id) if reporting_period_id is not None else None
@@ -1825,14 +1827,14 @@ def _baseline_run_or_409(
 ) -> tuple[Bank, BankReportingPeriod, RegulatoryRun]:
     bank = get_bank_or_404(db, ctx, bank_id)
     if reporting_period_id is None:
-        periods = _list_periods_ascending(db, ctx, bank)
+        periods = list_periods_ascending(db, ctx, bank)
         if not periods:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Reporting period not found."
             )
         period = periods[-1]
     else:
-        period = _get_period_or_404(db, ctx, bank, reporting_period_id)
+        period = get_period_or_404(db, ctx, bank, reporting_period_id)
     run = _latest_succeeded_baseline_run(db, ctx, bank, period.id)
     if run is None:
         raise HTTPException(
@@ -2346,38 +2348,6 @@ def _latest_succeeded_baseline_run(
         .order_by(RegulatoryRun.created_at.desc(), RegulatoryRun.id.desc())
         .limit(1)
     )
-
-
-def _list_periods_ascending(
-    db: Session, ctx: TenantContext, bank: Bank
-) -> list[BankReportingPeriod]:
-    return list(
-        db.scalars(
-            select(BankReportingPeriod)
-            .where(
-                BankReportingPeriod.organization_id == ctx.organization_id,
-                BankReportingPeriod.bank_id == bank.id,
-            )
-            .order_by(BankReportingPeriod.period_end)
-        )
-    )
-
-
-def _get_period_or_404(
-    db: Session, ctx: TenantContext, bank: Bank, period_id: UUID
-) -> BankReportingPeriod:
-    period = db.scalar(
-        select(BankReportingPeriod).where(
-            BankReportingPeriod.id == period_id,
-            BankReportingPeriod.organization_id == ctx.organization_id,
-            BankReportingPeriod.bank_id == bank.id,
-        )
-    )
-    if period is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Reporting period not found."
-        )
-    return period
 
 
 def _require_actor(ctx: TenantContext) -> None:

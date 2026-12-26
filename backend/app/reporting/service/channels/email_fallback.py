@@ -34,8 +34,6 @@ from app.reporting.service.channels.base import (
 )
 from app.reporting.service.channels.errors import ChannelPreconditionError
 
-EMAIL_PREFIX = "EMAIL-"
-
 # CONFIRMED for directive-consultation correspondence only (research §3):
 # "All comments shall be sent … via email at bsdletters@bog.gov.gh".
 CONFIRMED_CONSULTATION_ADDRESS = "bsdletters@bog.gov.gh"

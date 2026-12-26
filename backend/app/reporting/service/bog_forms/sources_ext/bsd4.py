@@ -209,7 +209,6 @@ ODI_INSTITUTION_CLASSES: frozenset[str] = frozenset(
     }
 )
 
-_BANK_TYPES: frozenset[str] = frozenset({"BANK_OECD", "BANK_NON_OECD"})
 _PRIVATE_TYPES: frozenset[str] = frozenset({"CORPORATE", "SME"})
 
 

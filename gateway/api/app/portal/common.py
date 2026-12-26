@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 from typing import Literal
 
@@ -172,14 +172,3 @@ def default_cycle_date(ctx: AppContext, now: datetime) -> date:
 
 def day_label(day: date) -> str:
     return f"{day.day} {day:%b %Y}"
-
-
-def short_day(day: date) -> str:
-    return f"{day.day} {day:%b}"
-
-
-def count_by(values: Iterable[str]) -> dict[str, int]:
-    out: dict[str, int] = {}
-    for value in values:
-        out[value] = out.get(value, 0) + 1
-    return out

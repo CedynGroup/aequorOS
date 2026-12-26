@@ -636,7 +636,7 @@ export default function OperatingEnvironmentPage() {
     <div className="space-y-5">
       <PageHeader
         title="Operating environment"
-        sub="A governed, data-derived jurisdiction operating-environment score (0–1, higher = stronger banking system). Computed BICRA-style over two pillars, capped near the sovereign, and published as one systematic input to every tenant's implied-rating model under maker-checker."
+        subtitle="A governed, data-derived jurisdiction operating-environment score (0–1, higher = stronger banking system). Computed BICRA-style over two pillars, capped near the sovereign, and published as one systematic input to every tenant's implied-rating model under maker-checker."
       />
 
       {/* Lifecycle rail */}
@@ -1086,7 +1086,7 @@ export default function OperatingEnvironmentPage() {
         {recent.data && recent.data.assessments.length === 0 && (
           <EmptyState
             title="No assessments yet"
-            hint="Compute a score above and stage the first draft for this jurisdiction."
+            description="Compute a score above and stage the first draft for this jurisdiction."
           />
         )}
         {recent.data && recent.data.assessments.length > 0 && (

@@ -433,11 +433,3 @@ def set_tenant_rls_context(
         text("SELECT set_config('app.bank_id', :bank_id, true)"),
         {"bank_id": "" if bank_id is None else str(bank_id)},
     )
-
-
-def get_db_session() -> Iterator[Session]:
-    session = get_sessionmaker()()
-    try:
-        yield session
-    finally:
-        session.close()

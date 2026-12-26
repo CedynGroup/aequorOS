@@ -37,7 +37,6 @@ KIND = "teller_withdrawals"
 #: Column key → ``date.weekday()`` (Monday = 0). The official sheet has no
 #: Saturday / Sunday columns.
 DAY_COLUMNS: dict[str, int] = {"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4}
-TEXT_COLUMNS: tuple[str, ...] = ("customer", "branch", "account_type")
 WEEK_DAYS = 7
 _ZERO = Decimal(0)
 

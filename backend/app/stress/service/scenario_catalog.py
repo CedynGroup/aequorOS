@@ -301,10 +301,6 @@ def validate_shocks(module: str, shocks: dict[str, Decimal]) -> None:
             )
 
 
-def system_scenario_codes(module: str) -> tuple[str, ...]:
-    return tuple(entry.code for entry in SYSTEM_SCENARIOS[module])
-
-
 def system_shocks(  # noqa: PLR0913 - one lookup carries its full scoping
     db: Session,
     ctx: TenantContext,

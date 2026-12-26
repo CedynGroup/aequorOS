@@ -855,7 +855,7 @@ def test_fx_batch_and_activation_deny_before_work(
         raise AssertionError("Unauthorized calculation reached work")
 
     monkeypatch.setattr(data_activation, "derive_facts", unexpected_work)
-    monkeypatch.setattr(regulatory_fx, "_get_period_or_404", unexpected_work)
+    monkeypatch.setattr(regulatory_fx, "get_period_or_404", unexpected_work)
     with get_sessionmaker()() as session:
         with pytest.raises(HTTPException) as batch_denial:
             regulatory_fx.run_all_fx_scenarios(
@@ -892,7 +892,7 @@ def test_enterprise_fx_permission_precedes_input_reads(
         calls.append("period")
         raise HTTPException(status_code=409, detail="Authorized input probe")
 
-    monkeypatch.setattr(enterprise_stress, "_get_period_or_404", input_probe)
+    monkeypatch.setattr(enterprise_stress, "get_period_or_404", input_probe)
     _grant(
         role_bundle=RoleBundle.ANALYST,
         module_scope=ModuleScope.RISK,

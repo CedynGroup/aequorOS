@@ -126,12 +126,6 @@
   --shadow-pop: 0 4px 12px rgba(10, 37, 64, 0.12);
 }
 
-/* Legacy aliases — a few older chart components reference these names. */
-:root {
-  --color-action: rgb(var(--accent));
-  --color-border-light: rgb(var(--line));
-}
-
 /*
  * Tailwind theme. Color and shadow mappings use runtime tokens above, so it is
  * `inline` (utilities read the token directly, keeping the dark/light switch

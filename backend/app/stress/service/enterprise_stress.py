@@ -66,7 +66,13 @@ from app.liquidity.domain.engine import (
     consumed_hqla_levels,
 )
 from app.live.domain.positions.credit import capital_credit_class, specific_deductions
-from app.live.public import BankFinancialFact, BankReportingPeriod, FinancialFactRow, RegulatoryRun
+from app.live.public import (
+    BankFinancialFact,
+    BankReportingPeriod,
+    FinancialFactRow,
+    RegulatoryRun,
+    get_period_or_404,
+)
 from app.models import ManagementActionPlan
 from app.policy.public import (
     ParamCapitalThreshold,
@@ -295,23 +301,6 @@ class EnterpriseStressError(HTTPException):
 
 def _dec(value: Any) -> Decimal:
     return Decimal(str(value))
-
-
-def _get_period_or_404(
-    db: Session, ctx: TenantContext, bank: Bank, period_id: UUID
-) -> BankReportingPeriod:
-    period = db.scalar(
-        select(BankReportingPeriod).where(
-            BankReportingPeriod.id == period_id,
-            BankReportingPeriod.organization_id == ctx.organization_id,
-            BankReportingPeriod.bank_id == bank.id,
-        )
-    )
-    if period is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Reporting period not found."
-        )
-    return period
 
 
 # --- Fact loading + domain conversion (stable models only) -------------------
@@ -1592,7 +1581,7 @@ def _run_enterprise_stress_test(  # noqa: PLR0912, PLR0915 - one linear orchestr
         sensitivity=Sensitivity.CONFIDENTIAL,
         surface="enterprise_stress_irrbb",
     )
-    period = _get_period_or_404(db, ctx, bank, payload.reporting_period_id)
+    period = get_period_or_404(db, ctx, bank, payload.reporting_period_id)
     scenario = macro_scenarios.resolve_for_official_run(db, ctx, payload.scenario_id)
     if scenario.bank_id is not None and scenario.bank_id != bank.id:
         raise EnterpriseStressError(

@@ -10,6 +10,7 @@ import zipfile
 
 import pytest
 
+from app.data_engine.public import DOCX_MEDIA_TYPE, XLSX_MEDIA_TYPE
 from app.icaap.service import attachments
 from tests.icaap.service.test_attachments_integration import (
     _OOXML,
@@ -120,5 +121,5 @@ def test_the_documents_this_platform_writes_are_recognised() -> None:
     Document().save(document)
     workbook = io.BytesIO()
     Workbook().save(workbook)
-    assert attachments.sniff_media_type(document.getvalue()) == attachments.DOCX_MEDIA_TYPE
-    assert attachments.sniff_media_type(workbook.getvalue()) == attachments.XLSX_MEDIA_TYPE
+    assert attachments.sniff_media_type(document.getvalue()) == DOCX_MEDIA_TYPE
+    assert attachments.sniff_media_type(workbook.getvalue()) == XLSX_MEDIA_TYPE

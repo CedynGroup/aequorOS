@@ -456,10 +456,6 @@ def record_id(record: object) -> UUID:
     return cast(UUID, cast(FinancialValidationRecord, record).id)
 
 
-def is_blank(value: str | None) -> bool:
-    return value is None or not value.strip()
-
-
 def is_blank_value(value: object) -> bool:
     return value is None or (isinstance(value, str) and not value.strip())
 

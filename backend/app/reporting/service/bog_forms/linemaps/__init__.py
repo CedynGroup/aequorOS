@@ -59,7 +59,3 @@ def line_maps_for(form_code: str) -> dict[str, tuple[LineSpec, ...]]:
             return {}
         raise
     return dict(getattr(module, "LINES", {}))
-
-
-def mapped_forms() -> tuple[str, ...]:
-    return tuple(code for code in _MODULES if line_maps_for(code))

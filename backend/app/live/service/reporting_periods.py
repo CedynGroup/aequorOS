@@ -38,7 +38,14 @@ from __future__ import annotations
 
 from calendar import monthrange
 from datetime import date
+from uuid import UUID
 
+from fastapi import HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.deps import TenantContext
+from app.identity.public import Bank
 from app.live.models.regulatory import BankReportingPeriod
 
 
@@ -74,3 +81,41 @@ def new_snapshot_period(*, organization_id: str, bank_id: str, as_of: date) -> B
         label=snapshot_label(as_of),
         status="open",
     )
+
+
+def list_periods_ascending(
+    db: Session, ctx: TenantContext, bank: Bank
+) -> list[BankReportingPeriod]:
+    """Every snapshot period of one institution, oldest first."""
+    return list(
+        db.scalars(
+            select(BankReportingPeriod)
+            .where(
+                BankReportingPeriod.organization_id == ctx.organization_id,
+                BankReportingPeriod.bank_id == bank.id,
+            )
+            .order_by(BankReportingPeriod.period_end)
+        )
+    )
+
+
+def get_period_or_404(
+    db: Session, ctx: TenantContext, bank: Bank, period_id: UUID
+) -> BankReportingPeriod:
+    """One snapshot period, scoped to the institution at the query, or 404.
+
+    Two banks of one organization share an RLS tenant, so the ``bank_id`` filter
+    is what keeps a by-id lookup inside the requested institution.
+    """
+    period = db.scalar(
+        select(BankReportingPeriod).where(
+            BankReportingPeriod.id == period_id,
+            BankReportingPeriod.organization_id == ctx.organization_id,
+            BankReportingPeriod.bank_id == bank.id,
+        )
+    )
+    if period is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Reporting period not found."
+        )
+    return period

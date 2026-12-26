@@ -62,7 +62,7 @@ from app.liquidity.domain.engine import (
     UnsupportedShockError as LiquidityUnsupportedShock,
 )
 from app.liquidity.public import regulatory_liquidity
-from app.live.public import BankReportingPeriod
+from app.live.public import BankReportingPeriod, get_period_or_404
 from app.models import SavedScenarioAnalysis, StressScenario
 from app.schemas.common import FigureRefusalRead
 from app.services.audit import record_event
@@ -118,23 +118,6 @@ class _ResolvedRef:
     label: str
     shocks: dict[str, Decimal]
     overrides: dict[str, Decimal]
-
-
-def _get_period_or_404(
-    db: Session, ctx: TenantContext, bank: Bank, period_id: UUID
-) -> BankReportingPeriod:
-    period = db.scalar(
-        select(BankReportingPeriod).where(
-            BankReportingPeriod.id == period_id,
-            BankReportingPeriod.organization_id == ctx.organization_id,
-            BankReportingPeriod.bank_id == bank.id,
-        )
-    )
-    if period is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Reporting period not found."
-        )
-    return period
 
 
 def _resolve_ref(  # noqa: PLR0913 - resolution needs the full scoping
@@ -382,7 +365,7 @@ def run_analysis(
         sensitivity=Sensitivity.CONFIDENTIAL,
         surface=scenario_workbench_authorization.surface(module, "scenario_analysis_run"),
     )
-    period = _get_period_or_404(db, ctx, bank, payload.reporting_period_id)
+    period = get_period_or_404(db, ctx, bank, payload.reporting_period_id)
     resolved = [_resolve_ref(db, ctx, bank, module, period, ref) for ref in payload.scenarios]
     results = [_compute_one(db, ctx, bank, period, module, entry) for entry in resolved]
     return AnalysisRunRead(
@@ -445,7 +428,7 @@ def save_analysis(
         sensitivity=Sensitivity.CONFIDENTIAL,
         surface=scenario_workbench_authorization.surface(module, "scenario_analysis_save"),
     )
-    period = _get_period_or_404(db, ctx, bank, payload.reporting_period_id)
+    period = get_period_or_404(db, ctx, bank, payload.reporting_period_id)
     resolved = [_resolve_ref(db, ctx, bank, module, period, ref) for ref in payload.scenarios]
     results = [_compute_one(db, ctx, bank, period, module, entry) for entry in resolved]
     row = SavedScenarioAnalysis(

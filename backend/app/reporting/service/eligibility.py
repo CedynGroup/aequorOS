@@ -587,23 +587,6 @@ def governed_effective_parameter_codes(
     return tuple(sorted({d.effective_from_parameter for d in pool if d.effective_from_parameter}))
 
 
-def resolve_governed_effective_dates(
-    db: Session, bank: Bank, *, as_of: date
-) -> dict[str, date | None]:
-    """Read every governed first-in-force date once, for this institution.
-
-    One pass over the DISTINCT parameter codes rather than one lookup per
-    definition. An unresolvable or malformed value maps to ``None``, which the
-    decision reports as ``missing_parameter`` — it is never coerced to a date.
-    """
-
-    codes = governed_effective_parameter_codes()
-    if not codes:
-        return {}
-    resolver = parameter_resolver(db, bank, as_of=as_of)
-    return {code: _effective_date_value(resolver.try_resolve(code, as_of=as_of)) for code in codes}
-
-
 def parameter_resolver(db: Session, bank: Bank, *, as_of: date) -> Any:
     """ONE scope resolution and ONE row load for every governed value needed.
 

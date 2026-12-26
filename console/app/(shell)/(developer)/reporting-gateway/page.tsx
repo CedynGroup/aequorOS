@@ -202,7 +202,7 @@ export default function ReportingGatewayPage() {
           {items.length === 0 ? (
             <EmptyState
               title="No institutions yet"
-              hint="Enrol one below, or enrol an AequorOS client bank from its tenant page."
+              description="Enrol one below, or enrol an AequorOS client bank from its tenant page."
             />
           ) : (
             <table className="w-full text-caption">

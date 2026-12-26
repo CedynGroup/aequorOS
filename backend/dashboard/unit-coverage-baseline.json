@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "maxUncovered": 11555,
+  "maxUncovered": 11545,
   "files": {
     "app/(app)/access/authentication/page.tsx": 2,
     "app/(app)/access/integration-keys/page.tsx": 2,
@@ -572,7 +572,6 @@
     "features/liquidity/components/StressedLadderPanel.tsx": 25,
     "features/liquidity/components/charts/NetOutflowChart.tsx": 0,
     "features/liquidity/components/charts/RatioTrendChart.tsx": 0,
-    "features/liquidity/components/charts/StressDeltaChart.tsx": 10,
     "features/liquidity/components/charts/StressedLadderChart.tsx": 9,
     "features/liquidity/components/ladderData.ts": 0,
     "features/liquidity/components/runData.ts": 15,

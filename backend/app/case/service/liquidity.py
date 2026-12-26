@@ -67,7 +67,6 @@ RISK_TYPE = LIQUIDITY_RISK_TYPE
 NEGATIVE_CASH_RULE_ID = "liquidity.negative_cash"
 SOURCES_COVERAGE_RULE_ID = "liquidity.sources_coverage"
 CREDIT_RELIANCE_RULE_ID = "liquidity.credit_reliance"
-RULE_IDS = frozenset((NEGATIVE_CASH_RULE_ID, SOURCES_COVERAGE_RULE_ID, CREDIT_RELIANCE_RULE_ID))
 MONEY = Decimal("0.0001")
 RATIO = Decimal("0.0001")
 type EvidenceSourceType = Literal["forecast_output", "canonical_input", "scenario_assumption"]

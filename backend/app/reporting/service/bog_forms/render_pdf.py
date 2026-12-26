@@ -76,7 +76,6 @@ _GRID_BOLD = ParagraphStyle("BogGridBold", parent=_GRID_TEXT, fontName="Helvetic
 # Below this the grid stops being legible; wider sheets get landscape, and then
 # the font shrinks to the floor rather than silently dropping columns.
 _MIN_COL_MM = 9.0
-_LABEL_COL_MM = 52.0
 
 
 def _invariant_canvas(*args: Any, **kwargs: Any) -> pdf_canvas.Canvas:
@@ -250,25 +249,6 @@ def _column_widths(layout: SheetLayout, columns: list[int], available_mm: float)
     if over > 1.0:
         scaled = [w / over for w in scaled]
     return [w * mm for w in scaled]
-
-
-def _merge_spans(
-    layout: SheetLayout, columns: list[int], row_map: dict[int, int]
-) -> list[tuple[str, tuple[int, int], tuple[int, int]]]:
-    col_index = {col: i for i, col in enumerate(columns)}
-    spans: list[tuple[str, tuple[int, int], tuple[int, int]]] = []
-    for merge in layout.merges:
-        try:
-            start, end = merge.split(":")
-        except ValueError:
-            continue
-        c0, r0, c1, r1 = _col_of(start), _row_of(start), _col_of(end), _row_of(end)
-        if c0 not in col_index or c1 not in col_index:
-            continue
-        if r0 not in row_map or r1 not in row_map:
-            continue
-        spans.append(("SPAN", (col_index[c0], row_map[r0]), (col_index[c1], row_map[r1])))
-    return spans
 
 
 def _sheet_story(  # noqa: PLR0913

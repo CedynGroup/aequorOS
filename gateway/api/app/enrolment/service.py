@@ -34,14 +34,6 @@ InstitutionType = Literal[
 ]
 Environment = Literal["sandbox", "production"]
 
-TYPE_LABELS: dict[str, str] = {
-    "universal_bank": "Universal bank",
-    "rural_bank": "Rural bank",
-    "savings_and_loans": "Savings and loans company",
-    "microfinance": "Microfinance institution",
-    "other": "Other institution",
-}
-
 
 class ContactIn(BaseModel):
     role: str = Field(min_length=1, max_length=80)

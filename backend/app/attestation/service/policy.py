@@ -165,10 +165,6 @@ _ICAAP_SLOTS: tuple[SignatureSlot, ...] = (
     SignatureSlot(role="approver"),
 )
 
-#: Return codes whose family is ``icaap`` but which are not the filing report.
-#: Named so the branch reads as a decision rather than a prefix match.
-_ICAAP_DISCLOSURE_CODE = "ICAAP-DISCLOSURE"
-
 
 def default_policy(return_family: str, return_code: str | None = None) -> SigningPolicy:
     """The policy when an institution has configured NONE — signature REQUIRED.

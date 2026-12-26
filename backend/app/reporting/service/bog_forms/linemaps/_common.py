@@ -86,12 +86,6 @@ def facts(group: str, *categories: str, **params: Any) -> RowSource:
     return RowSource("facts.sum", {"group": group, "categories": list(categories), **params})
 
 
-def run_metric(module: str, metric: str, *, scenario: str = "baseline", **params: Any) -> RowSource:
-    return RowSource(
-        "run.metric", {"module": module, "metric": metric, "scenario": scenario, **params}
-    )
-
-
 def form_cell(form: str, sheet: str, ref: str) -> RowSource:
     return RowSource("form.cell", {"form": form, "sheet": sheet, "ref": ref})
 

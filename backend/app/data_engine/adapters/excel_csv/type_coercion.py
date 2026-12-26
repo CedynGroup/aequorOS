@@ -9,7 +9,7 @@ silently: ambiguous input is an error, not a hunch.
 from __future__ import annotations
 
 import re
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
 NULL_PLACEHOLDERS = frozenset({"", "-", "--", "n/a", "na", "n.a.", "nil", "none", "tbc", "#n/a"})
@@ -197,7 +197,3 @@ def coerce_bool(value: object) -> bool | None:
 def excel_serial_for(target: date) -> int:
     """The Excel serial number for a date (test and fixture helper)."""
     return (target - _EXCEL_EPOCH).days
-
-
-def utc_now_stamp() -> datetime:
-    return datetime.now(UTC)

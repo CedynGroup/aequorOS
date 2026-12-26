@@ -39,7 +39,6 @@ from openpyxl.utils.cell import column_index_from_string, coordinate_from_string
 
 from .engine import FormResult, scale_for_export
 from .layout import SheetLayout
-from .spec import LineValue
 
 # Header prompts, enumerated from EVERY official template (bog_forms discovery,
 # 2026-08-15). Two traps drive the design: (1) some templates ship with a real
@@ -506,10 +505,3 @@ def render_form_xlsx(  # noqa: PLR0913
     buffer = io.BytesIO()
     wb.save(buffer)
     return buffer.getvalue()
-
-
-def lines_by_sheet(result: FormResult) -> dict[str, list[LineValue]]:
-    grouped: dict[str, list[LineValue]] = {}
-    for lv in result.lines:
-        grouped.setdefault(lv.sheet, []).append(lv)
-    return grouped

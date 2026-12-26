@@ -92,8 +92,6 @@ def window_start(period: BankReportingPeriod, window: Window, start_month: int) 
 # bsd7.pl_line — P&L ledger lines
 # ---------------------------------------------------------------------------
 
-_mapping_rule = pl_mapping.mapping_rule
-
 
 def coa_mapping(rc: ResolveContext) -> CoaMapping:
     """The latest ``gl_mapping_bsd7`` register on/before period end (memoised per
@@ -176,21 +174,6 @@ def _in_currency(rc: ResolveContext, currency: str | None) -> bool:
     """Guide §2 per column: Domestic = the bank's base currency (a ledger account with
     no stated currency is a base-currency account); Foreign = any other."""
     return pl_mapping.in_currency(_currency_of(rc.column), currency, rc.bank.currency)
-
-
-def _ytd_total(rc: ResolveContext, rows: list[_Generation], upper: date) -> Decimal:
-    """Σ balance of the latest generation per account code with as_of ≤ ``upper``,
-    in this column's currency slice."""
-    return pl_mapping.ytd_total(rows, upper, in_slice=lambda currency: _in_currency(rc, currency))
-
-
-def _period_total(rc: ResolveContext, rows: list[_Generation], lower: date) -> Decimal:
-    """Σ balance of the latest generation per account code per calendar month
-    with as_of ≥ ``lower``, in this column's currency slice — period-movement
-    ledgers (the H-006 rule; ``pl_mapping.period_total`` states it)."""
-    return pl_mapping.period_total(
-        rows, lower, in_slice=lambda currency: _in_currency(rc, currency)
-    )
 
 
 @resolver("bsd7.pl_line")

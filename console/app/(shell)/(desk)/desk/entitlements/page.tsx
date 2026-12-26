@@ -210,7 +210,7 @@ export default function EntitlementsPage() {
     <div>
       <PageHeader
         title="Entitlements"
-        sub="Which desk-published datasets a bank receives. A bank with no grants receives the standard tier. Premium adds the corporate credit curve."
+        subtitle="Which desk-published datasets a bank receives. A bank with no grants receives the standard tier. Premium adds the corporate credit curve."
       />
 
       {/* ------------------------------------------------------ bank picker */}
@@ -420,7 +420,7 @@ export default function EntitlementsPage() {
           {grants && grants.entitlements.length === 0 && (
             <EmptyState
               title="No explicit grants"
-              hint="A bank with no grants receives the standard tier automatically, at publish and at read time."
+              description="A bank with no grants receives the standard tier automatically, at publish and at read time."
             />
           )}
           {grants && grants.entitlements.length > 0 && (

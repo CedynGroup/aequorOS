@@ -289,17 +289,6 @@ def enrolment_read(
     )
 
 
-def enrolment_status(
-    db: Session,
-    organization_id: str,
-    bank_id: str,
-    *,
-    renew_before_days: int = DEFAULT_RENEW_BEFORE_DAYS,
-) -> GatewayEnrolmentRead:
-    bank = bank_in(db, organization_id, bank_id)
-    return enrolment_read(bank, _channel_row(db, bank), renew_before_days=renew_before_days)
-
-
 @dataclass(frozen=True)
 class RenewalSchedule:
     """How the staff plane runs its certificate check, to say whether it covers a bank."""

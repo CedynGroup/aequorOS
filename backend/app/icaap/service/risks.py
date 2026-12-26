@@ -20,7 +20,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date
 from typing import Any
 from uuid import UUID
 
@@ -719,10 +718,6 @@ def material_risk_keys(state: RegisterState) -> tuple[str, ...]:
         and row.stored.retired_at is None
         and row.stored.verdict == "material"
     )
-
-
-def as_of_of(cycle: IcaapCycle) -> date:
-    return cycle.as_of_date
 
 
 __all__ = [

@@ -36,8 +36,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import TenantContext
 from app.identity.public import Bank, count_attributable_events, get_bank_or_404
 from app.liquidity.public import get_cfp
-from app.liquidity.public import get_period_or_404 as _get_period_or_404
-from app.live.public import RegulatoryRun
+from app.live.public import RegulatoryRun, get_period_or_404
 from app.reporting.models.packages import RegulatoryPackage
 from app.reporting.schemas.examiner import (
     ExaminerDocumentationRead,
@@ -82,7 +81,7 @@ def list_runs(
 ) -> ExaminerRunsRead:
     bank = get_bank_or_404(db, ctx, bank_id)
     examiner_access.require_evidence_view(db, ctx, bank)
-    period = _get_period_or_404(db, ctx, bank, reporting_period_id)
+    period = get_period_or_404(db, ctx, bank, reporting_period_id)
     authority = examiner_access.EvidenceAuthority(db, ctx, bank)
     conditions = [
         RegulatoryRun.organization_id == ctx.organization_id,
@@ -147,7 +146,7 @@ def documentation_package(
 ) -> ExaminerDocumentationRead:
     bank = get_bank_or_404(db, ctx, bank_id)
     examiner_access.require_evidence_view(db, ctx, bank)
-    period = _get_period_or_404(db, ctx, bank, reporting_period_id)
+    period = get_period_or_404(db, ctx, bank, reporting_period_id)
     authority = examiner_access.EvidenceAuthority(db, ctx, bank)
 
     runs = db.scalars(

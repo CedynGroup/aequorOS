@@ -90,11 +90,12 @@ services:
       GATEWAY_DATABASE_URL: ""
       GATEWAY_MIGRATION_DATABASE_URL: ""
       GATEWAY_OPERATOR_CLIENTS: ""
+    # Plain /sign-in redirects to the identity service; signed_out renders the page.
     healthcheck:
       test:
         [
           "CMD-SHELL",
-          'node -e "fetch(''http://127.0.0.1:3100/sign-in'',{redirect:''manual''}).then(r=>process.exit(r.status===200?0:1)).catch(()=>process.exit(1))"',
+          'node -e "fetch(''http://127.0.0.1:3100/sign-in?signed_out=1'',{redirect:''manual''}).then(r=>process.exit(r.status===200?0:1)).catch(()=>process.exit(1))"',
         ]
       interval: 30s
       timeout: 6s

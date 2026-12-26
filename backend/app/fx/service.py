@@ -107,6 +107,8 @@ from app.live.public import (
     current_fact_period_or_409,
     current_snapshot,
     findings_from_validations,
+    get_period_or_404,
+    list_periods_ascending,
     live_block,
     load_current_facts,
     regulatory_dashboard_batching,
@@ -238,7 +240,7 @@ def run_all_fx_scenarios(
         sensitivity=Sensitivity.CONFIDENTIAL,
         surface="fx_scenario_batch",
     )
-    period = _get_period_or_404(db, ctx, bank, payload.reporting_period_id)
+    period = get_period_or_404(db, ctx, bank, payload.reporting_period_id)
     # Every immutable ``RegulatoryRun`` is filing evidence, so the balance-sheet
     # control gates this mint exactly as it gates capital and liquidity
     # (audit 2026-08-22 D-3b named those two; the reasoning is the module's
@@ -257,11 +259,11 @@ def get_fx_dashboard(
     db: Session, ctx: TenantContext, bank_id: str, reporting_period_id: UUID | None = None
 ) -> FxDashboardRead:
     bank = get_bank_or_404(db, ctx, bank_id)
-    periods = _list_periods_ascending(db, ctx, bank)
+    periods = list_periods_ascending(db, ctx, bank)
     period = (
         current_fact_period_or_409(db, ctx, bank, MODULE_FX)
         if reporting_period_id is None
-        else _get_period_or_404(db, ctx, bank, reporting_period_id)
+        else get_period_or_404(db, ctx, bank, reporting_period_id)
     )
 
     batch = _prefetch_dashboard_batch(db, ctx, bank, periods, extra_period=period)
@@ -1689,38 +1691,6 @@ def _latest_succeeded_baseline_run(
         .order_by(RegulatoryRun.created_at.desc(), RegulatoryRun.id.desc())
         .limit(1)
     )
-
-
-def _list_periods_ascending(
-    db: Session, ctx: TenantContext, bank: Bank
-) -> list[BankReportingPeriod]:
-    return list(
-        db.scalars(
-            select(BankReportingPeriod)
-            .where(
-                BankReportingPeriod.organization_id == ctx.organization_id,
-                BankReportingPeriod.bank_id == bank.id,
-            )
-            .order_by(BankReportingPeriod.period_end)
-        )
-    )
-
-
-def _get_period_or_404(
-    db: Session, ctx: TenantContext, bank: Bank, period_id: UUID
-) -> BankReportingPeriod:
-    period = db.scalar(
-        select(BankReportingPeriod).where(
-            BankReportingPeriod.id == period_id,
-            BankReportingPeriod.organization_id == ctx.organization_id,
-            BankReportingPeriod.bank_id == bank.id,
-        )
-    )
-    if period is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Reporting period not found."
-        )
-    return period
 
 
 def _require_actor(ctx: TenantContext) -> None:

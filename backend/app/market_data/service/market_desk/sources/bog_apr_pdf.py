@@ -34,7 +34,6 @@ from app.market_data.service.market_desk.sources.core import (
 )
 from app.market_data.service.market_desk.sources.pdf_text import page_lines
 
-_TABLE_HEADER_RE = re.compile(r"^Table\s+(\d+)$", re.IGNORECASE)
 _SEGMENT_RE = re.compile(r"Loans?\s+to\s+(Households|SMEs|Corporates)", re.IGNORECASE)
 _TENOR_RE = re.compile(r"Tenor\s+of\s+Facility:\s*(\d+)\s*year", re.IGNORECASE)
 _MONTH_RE = re.compile(r"month\s+of\s+([A-Za-z]+),?\s+(\d{4})")
